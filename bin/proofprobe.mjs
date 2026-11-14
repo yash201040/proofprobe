@@ -61,7 +61,7 @@ switch (cmd) {
     }
     if (!res.ok) throw new Error(`new: ${res.status} ${JSON.stringify(r)}`);
     mkdirSync(join(dirname(CFG), "cases", r.id), { recursive: true });
-    out({ id: r.id, profile: r.profile, profileCreated: r.profileCreated, link: c.baseUrl + r.path, folder: join(dirname(CFG), "cases", r.id) });
+    out({ id: r.id, profile: r.profile, profileCreated: r.profileCreated, existing: !!r.existing, link: c.baseUrl + r.path, folder: join(dirname(CFG), "cases", r.id) });
     break;
   }
   case "publish": {

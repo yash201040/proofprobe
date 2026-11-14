@@ -185,8 +185,9 @@ async function pendingWork(env: Env) {
     (SELECT MAX(created_at) FROM steps t WHERE t.case_id = c.id) AS latest_step,
     (SELECT questions_json FROM steps t WHERE t.case_id = c.id AND questions_json != '[]' ORDER BY n DESC LIMIT 1) AS open_questions
     FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE c.status NOT IN ('draft', 'closed') ORDER BY c.created_at`).all<any>();
-  const approved = await env.DB.prepare("SELECT id, name, title, decided_at FROM requests WHERE status = 'approved' ORDER BY decided_at").all<any>();
-  const queued = approved.results.map((q) => ({ id: q.id, profile: q.name, title: q.title, path: null, prompt: `/proofprobe start request ${q.id}`, kind: "request", since: q.decided_at, detail: null }));
+  const approved = await env.DB.prepare(`SELECT q.id, q.name, q.title, q.decided_at, c.slug, p.slug AS profile_slug FROM requests q
+    LEFT JOIN cases c ON c.id = q.case_id LEFT JOIN profiles p ON p.id = c.profile_id WHERE q.status = 'approved' ORDER BY q.decided_at`).all<any>();
+  const queued = approved.results.map((q) => ({ id: q.id, profile: q.name, title: q.title, path: q.slug && q.profile_slug ? `/probes/${q.profile_slug}/${q.slug}` : null, prompt: `/proofprobe start request ${q.id}`, kind: "request", since: q.decided_at, detail: null }));
   return [...queued, ...r.results.flatMap((c) => {
     const base = { id: c.id, profile: c.profile, title: c.title, path: `/probes/${c.profile_slug}/${c.slug}`, prompt: `/proofprobe continue ${c.profile}: ${c.title}` };
     if (c.reroute) return [{ ...base, kind: "reroute", since: c.reroute_at, detail: c.reroute }];
@@ -241,6 +242,26 @@ async function requestDetail(env: Env, id: string) {
   if (!q) return null;
   const f = await env.DB.prepare("SELECT id, name, size FROM request_files WHERE request_id = ? ORDER BY created_at, name").bind(id).all();
   return { ...q, files: f.results };
+}
+// A page under a profile, with its empty first step. A page for a goal request takes that request's privacy from the start, so it is never public by accident, and the request remembers its page.
+async function createCase(env: Env, p: { id: string; name: string; slug: string }, title: string, opts: { private?: boolean; teaser?: string | null; requestId?: string | null }, now: string, ray: string) {
+  const caseId = crypto.randomUUID().slice(0, 8), isPrivate = !!opts.private;
+  const slug = (await freeSlug(env, "cases", slugify(title), p.id)) + (isPrivate ? "-p" + suffixToken() : "");
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO cases(id, token_hash, title, first_name, profile_id, slug, created_at, updated_at, private, teaser) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(caseId, await sha256(randomToken()), title, p.name, p.id, slug, now, now, isPrivate ? 1 : 0, opts.teaser ?? null),
+    env.DB.prepare("INSERT INTO steps(case_id, n, title, created_at) VALUES (?,1,?,?)").bind(caseId, FIRST_STEP, now),
+    ...(opts.requestId ? [env.DB.prepare("UPDATE requests SET case_id = ? WHERE id = ? AND case_id IS NULL").bind(caseId, opts.requestId)] : []),
+    audit(env, caseId, "admin", "create", opts.requestId ? "request=" + opts.requestId : null, ray),
+  ]);
+  return { id: caseId, path: `/probes/${p.slug}/${slug}` };
+}
+// Approving a request makes its page at once, at Stage 1b, so it shows on Probes with its goal while it waits for research.
+async function pageForApprovedRequest(env: Env, requestId: string, ray: string) {
+  const q = await env.DB.prepare("SELECT profile_id, name, title, private, teaser, case_id FROM requests WHERE id = ? AND status = 'approved'").bind(requestId).first<any>();
+  if (!q || q.case_id) return;
+  const p = q.profile_id ? await env.DB.prepare("SELECT id, name, slug FROM profiles WHERE id = ?").bind(q.profile_id).first<any>() : (await findProfile(env, q.name)).match;
+  if (!p) return;
+  await createCase(env, p, q.title, { private: !!q.private, teaser: q.teaser, requestId }, new Date().toISOString(), ray);
 }
 async function setRequestStatus(env: Env, id: string, status: string, caseId: string | null, ray: string) {
   await env.DB.batch([
@@ -452,7 +473,7 @@ async function directory(env: Env, request: Request) {
     (SELECT COALESCE(SUM(e.usd_micro), 0) FROM cost_entries e WHERE e.case_id = c.id) AS micro,
     EXISTS (SELECT 1 FROM reroutes r WHERE r.case_id = c.id AND r.handled_at IS NULL) AS rerouting,
     (SELECT questions_json FROM steps t WHERE t.case_id = c.id ORDER BY n DESC LIMIT 1) AS last_q, c.id, c.private, c.teaser
-    FROM cases c WHERE c.status != 'draft' ORDER BY c.created_at`).all<any>();
+    FROM cases c ORDER BY c.created_at`).all<any>();
   const kind = (q: string | null) => { const secs = parse<Section[]>(q ?? "[]", []); return secs.some((x) => x.questions.some((y) => y.kind === "decision")) ? "decisions" : secs.length ? "questions" : "final"; };
   return profiles.results.map((p) => ({
     slug: p.slug, name: p.name,
@@ -488,7 +509,7 @@ async function requestAccess(request: Request, env: Env, ray: string) {
   if (!me) return json({ error: "sign_in_required" }, 401);
   const b = await request.json().catch(() => null) as { caseId?: unknown; note?: unknown } | null;
   if (typeof b?.caseId !== "string") return json({ error: "bad_request" }, 400);
-  const row = await env.DB.prepare("SELECT c.id, c.profile_id, c.private FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE c.id = ? AND c.status != 'draft' AND p.status = 'active'").bind(b.caseId).first<{ id: string; profile_id: string; private: number }>();
+  const row = await env.DB.prepare("SELECT c.id, c.profile_id, c.private FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE c.id = ? AND p.status = 'active'").bind(b.caseId).first<{ id: string; profile_id: string; private: number }>();
   if (!row) return json({ error: "not_found" }, 404);
   if (!row.private) return json({ error: "not_private" }, 400);
   if (row.profile_id === me.id) return json({ error: "own_research" }, 400);
@@ -500,7 +521,7 @@ async function requestAccess(request: Request, env: Env, ray: string) {
   const [today, pending] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n FROM access WHERE viewer_id = ? AND requested_at > ?").bind(me.id, dayAgo),
     // Only requests still waiting on a live private page count against the cap.
-    env.DB.prepare("SELECT COUNT(*) AS n FROM access a JOIN cases c ON c.id = a.case_id WHERE a.viewer_id = ? AND a.status = 'pending' AND c.private = 1 AND c.status != 'draft'").bind(me.id),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM access a JOIN cases c ON c.id = a.case_id WHERE a.viewer_id = ? AND a.status = 'pending' AND c.private = 1").bind(me.id),
   ]);
   if ((today.results[0] as any).n >= ACCESS_PER_DAY || (pending.results[0] as any).n >= ACCESS_PENDING_MAX) return json({ error: "rate_limited" }, 429);
   const now = new Date().toISOString();
@@ -518,7 +539,7 @@ async function accountApi(request: Request, env: Env, sub: string, ray: string) 
   if (!me) return json({ error: "sign_in_required" }, 401);
   if (!sub && request.method === "GET") {
     const [mine, incoming, outgoing] = await env.DB.batch([
-      env.DB.prepare("SELECT c.id, c.title, c.slug, c.status, c.private, c.teaser FROM cases c WHERE c.profile_id = ? AND c.status != 'draft' ORDER BY c.created_at").bind(me.id),
+      env.DB.prepare("SELECT c.id, c.title, c.slug, c.status, c.private, c.teaser FROM cases c WHERE c.profile_id = ? ORDER BY c.created_at").bind(me.id),
       env.DB.prepare(`SELECT a.case_id, a.viewer_id, a.status, a.note, a.requested_at, a.decided_at, c.title, v.name AS viewer FROM access a
         JOIN cases c ON c.id = a.case_id JOIN profiles v ON v.id = a.viewer_id WHERE c.profile_id = ? AND a.status IN ('pending','approved') ORDER BY a.requested_at DESC`).bind(me.id),
       env.DB.prepare(`SELECT a.case_id, a.status, a.requested_at, a.decided_at, c.private, c.teaser, c.title, c.slug, c.status AS page_status, o.name AS owner, o.slug AS owner_slug FROM access a
@@ -529,7 +550,7 @@ async function accountApi(request: Request, env: Env, sub: string, ray: string) 
       mine: (mine.results as any[]).map((c) => ({ caseId: c.id, title: c.title, path: `/probes/${me.slug}/${c.slug}`, status: c.status, private: !!c.private, teaser: c.teaser ?? "" })),
       incoming: (incoming.results as any[]).map((a) => ({ caseId: a.case_id, viewerId: a.viewer_id, viewer: a.viewer, title: a.title, status: a.status, note: a.note ?? "", requestedAt: a.requested_at, decidedAt: a.decided_at })),
       // Others' titles stay hidden until access is approved, or the research is public again.
-      outgoing: (outgoing.results as any[]).map((a) => { const open = (a.status === "approved" || !a.private) && a.page_status !== "draft"; return { caseId: a.case_id, owner: a.owner, teaser: a.teaser ?? "", title: open ? a.title : null, path: open ? `/probes/${a.owner_slug}/${a.slug}` : null, status: a.status, requestedAt: a.requested_at, decidedAt: a.decided_at, retryAt: a.status === "rejected" || a.status === "revoked" ? retryAt(a.decided_at) : null }; }),
+      outgoing: (outgoing.results as any[]).map((a) => { const open = a.status === "approved" || !a.private; return { caseId: a.case_id, owner: a.owner, teaser: a.teaser ?? "", title: open ? a.title : null, path: open ? `/probes/${a.owner_slug}/${a.slug}` : null, status: a.status, requestedAt: a.requested_at, decidedAt: a.decided_at, retryAt: a.status === "rejected" || a.status === "revoked" ? retryAt(a.decided_at) : null }; }),
     });
   }
   if (request.method !== "POST") return notFound();
@@ -566,7 +587,7 @@ async function setAccess(env: Env, caseId: string, viewerId: string, status: str
     audit(env, caseId, by, "access_" + status, "viewer=" + viewerId, ray),
   ]);
 }
-const pendingAccessFor = async (env: Env, id: string) => ((await env.DB.prepare("SELECT COUNT(*) AS n FROM access a JOIN cases c ON c.id = a.case_id JOIN profiles v ON v.id = a.viewer_id WHERE c.profile_id = ? AND a.status = 'pending' AND c.private = 1 AND c.status != 'draft' AND v.status = 'active'").bind(id).first<{ n: number }>())?.n ?? 0);
+const pendingAccessFor = async (env: Env, id: string) => ((await env.DB.prepare("SELECT COUNT(*) AS n FROM access a JOIN cases c ON c.id = a.case_id JOIN profiles v ON v.id = a.viewer_id WHERE c.profile_id = ? AND a.status = 'pending' AND c.private = 1 AND v.status = 'active'").bind(id).first<{ n: number }>())?.n ?? 0);
 
 async function pageApi(request: Request, env: Env, row: CaseRow, rest: string, ray: string) {
   const acc = await accessFor(request, env, row), editable = acc.owner;
@@ -586,7 +607,10 @@ async function pageApi(request: Request, env: Env, row: CaseRow, rest: string, r
     const subs = await env.DB.prepare("SELECT seq, step_n, submitted_at, payload FROM submissions WHERE case_id = ? AND round = ? ORDER BY seq").bind(row.id, row.round ?? 1).all<any>();
     // From round 2 on, the latest handled direction is the revised goal, shown as a loop back to 1a.
     const revision = (row.round ?? 1) > 1 ? await env.DB.prepare("SELECT message, at FROM reroutes WHERE case_id = ? AND handled_at IS NOT NULL ORDER BY id DESC LIMIT 1").bind(row.id).first<{ message: string; at: string }>() : null;
-    const pub = { title: row.title, name: row.p_name, profileSlug: row.p_slug, status: row.status, costUsd: ((costR.results[0] as any)?.micro ?? 0) / 1_000_000, editable, seeAnswers: acc.seeAnswers, round: row.round ?? 1, revision, viewer: !editable && acc.seeAnswers, asAdmin: acc.admin && !editable && !acc.viewer, private: !!row.private, caseId: row.id, steps, openStep: open?.n ?? null, rerouting: !!rerouteR.results[0] };
+    // The request text was promised to stay with its sender and the site owner, so approved viewers and visitors get only the goal's title and date.
+    const goalReq = acc.owner || acc.admin ? await env.DB.prepare("SELECT title, body, created_at FROM requests WHERE case_id = ? ORDER BY created_at LIMIT 1").bind(row.id).first<{ title: string; body: string; created_at: string }>() : null;
+    const goal = { setAt: row.created_at, request: goalReq ? { title: goalReq.title, body: goalReq.body, sentAt: goalReq.created_at } : null };
+    const pub = { goal, title: row.title, name: row.p_name, profileSlug: row.p_slug, status: row.status, costUsd: ((costR.results[0] as any)?.micro ?? 0) / 1_000_000, editable, seeAnswers: acc.seeAnswers, round: row.round ?? 1, revision, viewer: !editable && acc.seeAnswers, asAdmin: acc.admin && !editable && !acc.viewer, private: !!row.private, caseId: row.id, steps, openStep: open?.n ?? null, rerouting: !!rerouteR.results[0] };
     const logs: Record<string, unknown> = {};
     for (const x of subs.results) logs[x.step_n] = { seq: x.seq, submittedAt: x.submitted_at, items: parse(x.payload, []) };
     if (!acc.seeAnswers) return json({ ...pub, logs, reroute: rerouteR.results[0] ?? null });
@@ -707,6 +731,7 @@ async function adminSite(request: Request, env: Env, parts: string[], ray: strin
       const b = await request.json().catch(() => null) as { status?: string } | null;
       if (b?.status !== "approved" && b?.status !== "rejected") return json({ error: "bad_status" }, 400);
       await setRequestStatus(env, id, b.status, null, ray);
+      if (b.status === "approved") await pageForApprovedRequest(env, id, ray);
       return json({ ok: true });
     }
     return notFound();
@@ -877,6 +902,7 @@ async function admin(request: Request, env: Env, parts: string[], ray: string) {
       }
       await setRequestStatus(env, id, b!.status!, b!.caseId ?? null, ray);
       if (b!.caseId) await applyPrivateSlug(env, b!.caseId);
+      if (b!.status === "approved") await pageForApprovedRequest(env, id, ray);
       return json({ ok: true });
     }
     return notFound();
@@ -906,21 +932,20 @@ async function admin(request: Request, env: Env, parts: string[], ray: string) {
   if (!id && request.method === "POST") {
     const b = await request.json().catch(() => null) as { title?: string; profile?: string; create?: boolean; private?: boolean; teaser?: string; requestId?: string } | null;
     if (!b?.title || !b.profile) return json({ error: "title and profile required" }, 400);
-    const caseId = crypto.randomUUID().slice(0, 8);
     const { match, names } = await findProfile(env, b.profile);
     if (!match && !b.create) return json({ error: "unknown_profile", profiles: names }, 404);
     const p = match ?? await createProfile(env, b.profile, now);
-    // A page for a goal request takes that request's privacy from the start, so it is never public by accident.
-    const req = b.requestId ? await env.DB.prepare("SELECT profile_id, private, teaser FROM requests WHERE id = ?").bind(b.requestId).first<{ profile_id: string | null; private: number; teaser: string | null }>() : null;
+    const req = b.requestId ? await env.DB.prepare("SELECT profile_id, private, teaser, case_id FROM requests WHERE id = ?").bind(b.requestId).first<{ profile_id: string | null; private: number; teaser: string | null; case_id: string | null }>() : null;
     if (b.requestId && (!req || (req.profile_id && req.profile_id !== p.id))) return json({ error: "request_mismatch" }, 400);
+    // Approval already made this request's page: research continues on it rather than on a second page. Until research is published, the title can still be improved.
+    const made = req?.case_id ? await env.DB.prepare("SELECT c.id, c.slug, c.status, c.profile_id FROM cases c WHERE c.id = ?").bind(req.case_id).first<{ id: string; slug: string; status: string; profile_id: string }>() : null;
+    if (made && made.profile_id === p.id) {
+      if (made.status === "draft" && b.title !== undefined) await env.DB.prepare("UPDATE cases SET title = ?, updated_at = ? WHERE id = ?").bind(b.title, now, made.id).run();
+      return json({ id: made.id, path: `/probes/${p.slug}/${made.slug}`, profile: p.name, profileCreated: false, existing: true }, 200);
+    }
     const isPrivate = !!b.private || !!req?.private, teaser = cleanTeaser(b.teaser) || req?.teaser || null;
-    const slug = (await freeSlug(env, "cases", slugify(b.title), p.id)) + (isPrivate ? "-p" + suffixToken() : "");
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO cases(id, token_hash, title, first_name, profile_id, slug, created_at, updated_at, private, teaser) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(caseId, await sha256(randomToken()), b.title, p.name, p.id, slug, now, now, isPrivate ? 1 : 0, teaser),
-      env.DB.prepare("INSERT INTO steps(case_id, n, title, created_at) VALUES (?,1,?,?)").bind(caseId, FIRST_STEP, now),
-      audit(env, caseId, "admin", "create", null, ray),
-    ]);
-    return json({ id: caseId, path: `/probes/${p.slug}/${slug}`, profile: p.name, profileCreated: !match }, 201);
+    const made2 = await createCase(env, p, b.title, { private: isPrivate, teaser, requestId: b.requestId ?? null }, now, ray);
+    return json({ ...made2, profile: p.name, profileCreated: !match }, 201);
   }
   if (!id) return notFound();
   const row = await env.DB.prepare("SELECT * FROM cases WHERE id = ?").bind(id).first<CaseRow>();
@@ -1074,7 +1099,7 @@ export default {
       }
       if (parts[1] === "probes" && parts.length === 2 && page) return json({ profiles: await directory(env, request) });
       if (parts[1] === "pages" && parts[2] && parts[3]) {
-        const row = await env.DB.prepare("SELECT c.*, p.name AS p_name, p.slug AS p_slug FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE p.slug = ? AND c.slug = ? AND c.status != 'draft' AND p.status = 'active'").bind(parts[2], parts[3]).first<CaseRow>();
+        const row = await env.DB.prepare("SELECT c.*, p.name AS p_name, p.slug AS p_slug FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE p.slug = ? AND c.slug = ? AND p.status = 'active'").bind(parts[2], parts[3]).first<CaseRow>();
         if (!row) return json({ error: "not_found" }, 404);
         return await pageApi(request, env, row, parts.slice(4).join("/"), ray);
       }

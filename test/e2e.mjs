@@ -97,7 +97,7 @@ ok((await page.$$eval('#filterStatus label', (l) => l.map((e) => e.textContent))
 ok(!(await page.$$eval("#filterStatus label", (l) => l.map((e) => e.textContent))).some((t) => /closed/i.test(t)), "there is no separate Closed filter, since 4a is the last stage");
 await box("status", "4a"); ok((await titles()).length === 1 && (await txt("#dirCount")) === "1 probe" && (await txt("#filterBtn")) === "Filter (1)", "one status filters the list");
 await box("status", "2a"); ok((await titles()).length === 3, "two stages combine with OR");
-const otherSlug = (await (await fetch(base + "/api/probes")).json()).profiles.find((p) => p.name === "Other Person").slug;
+const otherSlug = (await (await fetch(base + "/api/probes")).json()).profiles.find((p) => p.name.toLowerCase() === "other person").slug;
 await box("profile", otherSlug); ok((await titles()).join() === "Other goal", "status and profile combine with AND");
 await box("status", "2a"); ok((await titles()).length === 0 && (await txt("#dirEmpty")).includes("match"), "no match shows a clear message");
 await page.click("#filterClear"); ok((await titles()).length === 3 && (await txt("#filterBtn")) === "Filter", "clearing filters shows everything");
@@ -228,7 +228,10 @@ pp("import", first.id, "--answers", qf + ".ans0");
 ok(/added the next stage/.test(pp("publish", first.id, "--plan", qf + ".plan")) && (await (await fetch(first.api)).json()).status === "plan_ready", "a plan after submitted answers becomes the final report, Path ready, with no flag");
 ok(ppFails("publish", first.id, "--new-step", "Another path", "--plan", qf + ".plan"), "nothing can be added after the final report");
 await page.goto(first.link, { waitUntil: "networkidle0" }); await page.waitForSelector("#stepTabs:not([hidden])");
-ok((await page.$$("#stepTabs .steptab")).length === 2 && (await txt("#plan")).includes("Old path") && (await page.$$(".profile")).length === 0, "steps appear as views on the same probe, never past 4a");
+ok((await page.$$("#stepTabs .steptab")).length === 3 && (await txt("#plan")).includes("Old path") && (await page.$$(".profile")).length === 0, "steps appear as views on the same probe, never past 4a");
+ok((await page.$eval("#stepTabs .steptab", (b) => b.dataset.step + " " + b.textContent)) === "goal Stage 1aGoal", "every probe opens its stages with the Stage 1a goal");
+await page.click('#stepTabs [data-step="goal"]'); await page.waitForSelector("#goalBox:not([hidden])");
+ok((await txt("#goalBody")).includes("First goal") && (await page.$eval("#planBox", (e) => e.hidden)) && !(await txt("#goalBody")).includes("queued"), "the goal tab shows the goal, and only the goal");
 await page.click('#stepTabs [data-step="1"]'); await page.waitForFunction(() => document.querySelector("#viewList").textContent.includes("round two answer"));
 ok(true, "the signed-in profile can reread this round's answers");
 await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("#viewQs:not([hidden])");
@@ -289,7 +292,7 @@ await page.goto(dec.link, { waitUntil: "networkidle0" }); await page.waitForSele
 ok((await page.$eval('input[name="q-d1-c"][value="Auto"]', (e) => e.checked)) && (await txt("#submit")) === "Submit decisions" && (await txt("#qTitle")) === "Your decisions", "proposals start on Auto with decision wording");
 ok((await txt("#qBox")).includes("If left on Auto: Accept, because it costs one line.") && (await txt("#qBox")).includes("Based on: Stops tampering"), "each proposal shows its evidence and its Auto default");
 ok((await page.$eval("#tracker li.now .dot", (e) => e.textContent)) === "3a" && (await txt("#trackNow")).includes("Stage 3a · Decide") && (await txt("#trackNow")).includes("your turn"), "the tracker shows Stage 3a as the current stage");
-ok((await page.$$eval("#stepTabs .steptab b", (l) => l.map((e) => e.textContent))).join() === "Stage 2a,Stage 3a", "step tabs are numbered by stage");
+ok((await page.$$eval("#stepTabs .steptab b", (l) => l.map((e) => e.textContent))).join() === "Stage 1a,Stage 2a,Stage 3a", "step tabs are numbered by stage");
 await page.click('input[name="q-d1-c"][value="Accept"]'); await page.type("#q-d1-note", "Only for new tasks"); await page.click('input[name="q-d2-c"][value="Reject"]');
 ok(!(await dis("#saveAll")) && (await dis("#submit")), "a changed decision needs saving before submit");
 await page.click("#saveAll"); await saved(); await settle("#submit");
@@ -375,7 +378,7 @@ ok(autoBrief.includes("full delegation") && autoBrief.includes("[AUTO] Seal rewa
 writeFileSync(qf + ".final", JSON.stringify([{ t: "section", title: "The answer", open: true, blocks: [{ t: "because", decision: "Seal both reward files", evidence: ["3 of 90 tasks rewrote reward.json in the Oct 2026 scan", { text: "One line of code", info: "Context only" }], shapedBy: "Your Accept on proposal 1" }] }, { t: "section", title: "Folded detail", blocks: [{ t: "p", text: "Hidden until opened" }] }]));
 pp("publish", dec.id, "--new-step", "Final report", "--plan", qf + ".final", "--status", "plan_ready");
 const fin = await browser.newPage(); await fin.goto(dec.link, { waitUntil: "networkidle0" }); await fin.waitForSelector("#reportBar:not([hidden])");
-ok((await fin.$eval("#planTitle", (e) => e.textContent)) === "Final report" && (await fin.$eval("#trackNow", (e) => e.textContent)).includes("Stage 4a") && (await fin.$$eval("#stepTabs .steptab b", (l) => l.map((e) => e.textContent))).join() === "Stage 2a,Stage 3a,Stage 4a", "the final report shows as Stage 4a");
+ok((await fin.$eval("#planTitle", (e) => e.textContent)) === "Final report" && (await fin.$eval("#trackNow", (e) => e.textContent)).includes("Stage 4a") && (await fin.$$eval("#stepTabs .steptab b", (l) => l.map((e) => e.textContent))).join() === "Stage 1a,Stage 2a,Stage 3a,Stage 4a", "the final report shows as Stage 4a");
 ok((await fin.$eval(".because .bdec", (e) => e.textContent)) === "Seal both reward files" && (await fin.$eval(".because", (e) => e.textContent)).includes("Shaped by"), "major decisions show as reasoning cards");
 const dlDir = mkdtempSync(join(tmpdir(), "proofprobe-dl-")); const cdp = await fin.createCDPSession(); await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dlDir });
 await fin.click("#dlHtml"); let report = ""; for (let i = 0; i < 50 && !report; i++) { await new Promise((r) => setTimeout(r, 100)); const f = readdirSync(dlDir).find((n) => n.endsWith(".html")); if (f) report = readFileSync(join(dlDir, f), "utf8"); }
@@ -392,7 +395,7 @@ const logged = await page.evaluate(async (id) => (await (await fetch("/api/admin
 ok(logged.includes("answers_edited") && logged.includes("password_viewed"), "admin actions are logged");
 const asC = await browser.createBrowserContext(), asP = await asC.newPage(); await asP.goto(base + "/admin", { waitUntil: "networkidle0" });
 await asP.type("#master", "test-master-pass"); await asP.click("#login button"); await asP.waitForSelector("#profiles .signas");
-const otherPid = (await asP.evaluate(async () => (await (await fetch("/api/admin/overview")).json()).profiles.find((p) => p.name === "Other Person").id));
+const otherPid = (await asP.evaluate(async () => (await (await fetch("/api/admin/overview")).json()).profiles.find((p) => p.name.toLowerCase() === "other person").id));
 ok((await fetch(base + "/api/admin/profiles/" + otherPid + "/signin", { method: "POST" })).status === 401, "signing in as a profile needs the admin login");
 await Promise.all([asP.waitForNavigation({ waitUntil: "networkidle0" }), asP.evaluate(() => [...document.querySelectorAll("#profiles tr")].find((r) => r.children[1].textContent.startsWith("Other Person")).querySelector(".signas").click())]);
 ok(new URL(asP.url()).pathname === "/account" && (await asP.evaluate(async () => (await (await fetch("/api/session")).json()).name)) === "Other Person", "the admin page signs in as any profile and opens its account");
@@ -445,10 +448,11 @@ await page.$eval(".renamei", (e) => (e.value = "")); await page.type(".renamei",
 await page.waitForFunction((n) => document.querySelector("#profiles").textContent.includes(n), {}, renamed); ok((await txt("#pwMsg")).includes("Renamed"), "the admin can rename a profile");
 ok((await signInStatus(reject, "reject-pass-1")) === 401 && (await signInStatus(renamed, "reject-pass-1")) === 200, "the new name signs in and the old one doesn't");
 ok((await (await fetch(base + "/api/session", { headers: { Cookie: rejectSession } })).json()).name === renamed, "a rename keeps people signed in");
-const otherId = await page.evaluate(async () => (await (await fetch("/api/admin/overview")).json()).profiles.find((p) => p.name === "Other Person").id);
+const otherId = await page.evaluate(async () => (await (await fetch("/api/admin/overview")).json()).profiles.find((p) => p.name.toLowerCase() === "other person").id);
 const renameApi = (id, name) => page.evaluate(async (id, name) => (await fetch("/api/admin/profiles/" + id + "/name", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) })).status, id, name);
 ok((await renameApi(otherId, "other person")) === 200 && (await renameApi(otherId, "x")) === 400, "a rename can change capitals, and a too-short name is refused");
 ok((await (await fetch(other.api)).json()).name === "other person" && (await fetch(other.link)).status === 200, "a rename keeps page links working");
+await renameApi(otherId, "Other Person"); // profiles outlive the test, so the next run finds the name it expects
 ok((await fetch(base + "/api/admin/profiles/" + otherId + "/name", { method: "POST", body: JSON.stringify({ name: "Hacked" }) })).status === 401, "renaming needs an admin login");
 await jp.goto(base + "/", { waitUntil: "networkidle0" }); await openSignIn(jp); await jp.type("#acctName", applicant); await jp.type("#acctPass", "applicant-pass-1"); await jp.click("#acctGo"); await jp.waitForSelector("#acctMe");
 ok((await jp.$eval("#acctMe", (e) => e.textContent)).includes(applicant), "the home page signs in with name and password");
@@ -551,8 +555,19 @@ ok(JSON.parse(pp("requests")).some((q) => q.id === ref && q.status === "new") &&
 const got = JSON.parse(pp("request", ref)); ok(got.profile === applicant, "the helper sees which profile asked");
 const appliedId = await page.evaluate(async (n) => (await (await fetch("/api/admin/overview")).json()).profiles.find((p) => p.name === n).id, applicant);
 await renameApi(appliedId, applicant + " New"); ok(JSON.parse(pp("request", ref)).profile === applicant + " New", "a rename carries through to that profile's requests"); ok(readFileSync(got.files[0]).length === 2_500_000, "files larger than one chunk download intact");
-pp("approve", ref); ok(JSON.parse(pp("pending")).some((w) => w.id === ref && w.kind === "request"), "approving queues it as pending research");
+pp("approve", ref); const queuedW = JSON.parse(pp("pending")).find((w) => w.id === ref && w.kind === "request"); ok(queuedW, "approving queues it as pending research");
+// Approval makes the page at once: a card at Stage 1b and a goal page, before any research.
+const queuedCard = (await (await fetch(base + "/api/probes")).json()).profiles.flatMap((p) => p.pages).find((g) => g.title === "Become a product manager");
+ok(queuedCard && queuedCard.status === "draft" && queuedW.path && queuedW.path.endsWith("/" + queuedCard.slug), "an approved request shows on Probes and links from pending work");
+const queuedApi = base + queuedW.path.replace("/probes/", "/api/pages/"), anonGoal = await (await fetch(queuedApi)).json();
+ok(anonGoal.goal && anonGoal.goal.setAt && anonGoal.goal.request === null && !JSON.stringify(anonGoal).includes("support into product"), "its goal page is public without the request text");
+const ownGoal = await (await fetch(queuedApi, { headers: { Cookie: sessionC } })).json();
+ok(ownGoal.goal.request && ownGoal.goal.request.body.includes("support into product"), "the sender sees their request on the goal page");
+const qp = await browser.newPage(); await qp.goto(base + queuedW.path, { waitUntil: "networkidle0" }); await qp.waitForSelector("#goalBox:not([hidden])");
+ok((await qp.$eval("#goalBody", (e) => e.textContent)).includes("Become a product manager") && (await qp.$$eval(".steptab", (b) => b.length)) === 1 && (await qp.$eval("#trackNow", (e) => e.textContent)).includes("1b"), "a page waiting for research opens on its Stage 1a goal");
+await qp.close();
 const refPage = JSON.parse(pp("new", "--profile", applicant + " New", "--title", "Product manager path", "--request", ref)); cleanup.push(refPage.id);
+ok(refPage.existing === true && refPage.link.endsWith(queuedW.path), "starting research reuses the page approval made");
 pp("request-started", ref, "--case", refPage.id); ok(JSON.parse(pp("pending")).every((w) => w.id !== ref), "starting research clears it from pending");
 const spam = []; for (let i = 0; i < 6; i++) spam.push(await sendFiles([]));
 ok(spam.includes(429), "too many requests from one profile are refused");
