@@ -46,7 +46,7 @@ This works from any folder and any chat, whether the research is new or already 
 
 1. Run `proofprobe profiles` and `proofprobe list`.
 2. **Pick the profile.** If the person, team or product already has a profile, use that exact name, even if the user said it differently, such as a first name or nickname. If it's unclear whether two names are the same person, ask in one line. Add `--new-profile` only for someone clearly new, then remind the user to set their password on the Admin page.
-3. **Pick the page.** One page per goal. If a page for this goal exists, continue it with its id. Otherwise run `proofprobe new --profile "<exact name>" --title "<goal>"`, which adds a page under that profile.
+3. **Pick the page.** One page per goal. If a page for this goal exists, continue it with its id. Otherwise run `proofprobe new --profile "<exact name>" --title "<goal>"`, which adds a page under that profile. A page started without a goal request needs its goal in full for its Stage 1a tab: write it to a file in the person's terms, without naming Claude, treg or other tools, and run `proofprobe goal <id> --file <file>`.
 4. **Then go to the right stage:**
 
 | What you find | What to do |
@@ -96,8 +96,9 @@ Use this when Stage 1b or later already happened in another chat or folder. Don'
 2. Keep going with the same research, and don't restart it. Anything still unfinished stays as it is, and you can finish it first if the user asked.
 3. Convert the existing questions to `questions.json` without changing their meaning, and fill gaps the flow requires: gate questions first, a `why` on each, and a final `catchAll` question.
 4. Summarise the findings so far into `intro.json`.
-5. Record what the research already cost with `proofprobe cost`, using the spend reported in that chat.
-6. Publish with `proofprobe publish <id> --intro <file> --questions <file>`, give the user the link, and tell them which older page or file it replaces.
+5. If the page has no goal request, set its goal in full from the prompt that started the research in that chat with `proofprobe goal <id> --file <file>`, rewritten so it names no tools and holds no private details.
+6. Record what the research already cost with `proofprobe cost`, using the spend reported in that chat.
+7. Publish with `proofprobe publish <id> --intro <file> --questions <file>`, give the user the link, and tell them which older page or file it replaces.
 7. If answers already exist elsewhere, map them to question ids in a JSON file of `{"<question id>": "<answer>"}`, then run `proofprobe import <id> --answers <file>`. That counts as a normal submission.
 
 Then carry on with the next stage as normal. If the other chat already wrote proposals or a plan that asks for approval, publish them as decision items, not as a table to approve by number.

@@ -446,7 +446,7 @@ const shownSteps=d=>d.steps.filter(hasContent);
 const defaultView=d=>{const s=shownSteps(d);return s.length?s[s.length-1].n:GOAL};
 const GOAL=0;
 function goalTab(cur){const b=el("button",null,"steptab");b.type="button";b.dataset.step="goal";b.setAttribute("aria-current",String(cur));b.append(el("b","Stage 1a"),"Goal");b.addEventListener("click",()=>{if(location.hash==="#goal")renderStep(GOAL);else location.hash="goal"});return b}
-// Stage 1a: the goal as set. Everyone who can open the page sees its title, date and any revision; the request text itself only reaches its sender and the site owner.
+// Stage 1a: the goal as set, in full, for everyone who can open the page, with its date and any revision.
 function renderGoal(d){
   const g=$("goalBody");g.textContent="";
   g.appendChild(el("p",d.title,"goaltext"));
@@ -454,8 +454,9 @@ function renderGoal(d){
   if(d.round>1&&d.revision)g.appendChild(el("p","Revised by a new direction on "+day(d.revision.at)+": "+d.revision.message));
   const rq=d.goal&&d.goal.request;
   if(rq){const box=el("div",null,"goalreq");box.appendChild(el("h3",d.editable?"Your request":"The request"));
-    box.appendChild(el("p","Sent "+day(rq.sentAt)+". Only "+(d.editable?"you":d.name)+" and the site owner can see this.","goalmeta"));
+    box.appendChild(el("p","Sent "+day(rq.sentAt)+".","goalmeta"));
     if(rq.title&&rq.title!==d.title)box.appendChild(el("p",rq.title));box.appendChild(el("p",rq.body));g.appendChild(box)}
+  else if(d.goal&&d.goal.text){const box=el("div",null,"goalreq");box.appendChild(el("h3","The brief"));box.appendChild(el("p",d.goal.text));g.appendChild(box)}
   if(!shownSteps(d).length)g.appendChild(el("p","The research for this goal is queued. Each stage will appear here as its own tab once it's published."));
 }
 function renderStep(n){

@@ -16,7 +16,7 @@ const ADMIN_DAYS = 90;
 const ADMIN_MAX_FAILS = 6;
 const ADMIN_LOCK_MINUTES = 15;
 const ADMIN_SESSION = "__admin";
-const SCHEMA_VERSION = "8";
+const SCHEMA_VERSION = "9";
 const MAX_PENDING_PROFILES = 100;
 const SIGNIN_MAX_MISSES = 20, SIGNIN_WINDOW_MS = 15 * 60_000;
 // Spam limits. Everything here runs on the free tier, so caps are per device or per profile, plus a few global ceilings.
@@ -73,7 +73,7 @@ interface Section { title: string; note?: string; first?: boolean; questions: Qu
 interface CaseRow {
   id: string; title: string; first_name: string; status: string;
   created_at: string; updated_at: string; profile_id: string | null; slug: string | null;
-  p_name: string; p_slug: string; private: number; teaser: string | null; round: number;
+  p_name: string; p_slug: string; private: number; teaser: string | null; round: number; goal_text: string | null;
 }
 interface Step { n: number; title: string; intro: unknown[]; sections: Section[]; plan: unknown[]; createdAt: string }
 interface ProfileRow { id: string; slug: string; name: string; status: string; reason: string | null; password_hash: string | null; password_salt: string | null; password_enc: string | null; password_iv: string | null; pw_version: number }
@@ -120,6 +120,8 @@ async function migrate(env: Env) {
   if (!ccols.has("teaser")) await env.DB.prepare("ALTER TABLE cases ADD COLUMN teaser TEXT").run();
   // A new direction starts a new round: the questions step is rewritten in place, so a probe never grows past 4a.
   if (!ccols.has("round")) await env.DB.prepare("ALTER TABLE cases ADD COLUMN round INTEGER NOT NULL DEFAULT 1").run();
+  // The goal in full for a page the owner started without a goal request; a request's own text takes its place otherwise.
+  if (!ccols.has("goal_text")) await env.DB.prepare("ALTER TABLE cases ADD COLUMN goal_text TEXT").run();
   const scols = new Set((await env.DB.prepare("SELECT name FROM pragma_table_info('submissions')").all()).results.map((r: any) => r.name as string));
   if (!scols.has("round")) await env.DB.prepare("ALTER TABLE submissions ADD COLUMN round INTEGER NOT NULL DEFAULT 1").run();
   const subs = new Set((await env.DB.prepare("SELECT name FROM pragma_table_info('submissions')").all()).results.map((r: any) => r.name as string));
@@ -607,9 +609,9 @@ async function pageApi(request: Request, env: Env, row: CaseRow, rest: string, r
     const subs = await env.DB.prepare("SELECT seq, step_n, submitted_at, payload FROM submissions WHERE case_id = ? AND round = ? ORDER BY seq").bind(row.id, row.round ?? 1).all<any>();
     // From round 2 on, the latest handled direction is the revised goal, shown as a loop back to 1a.
     const revision = (row.round ?? 1) > 1 ? await env.DB.prepare("SELECT message, at FROM reroutes WHERE case_id = ? AND handled_at IS NOT NULL ORDER BY id DESC LIMIT 1").bind(row.id).first<{ message: string; at: string }>() : null;
-    // The request text was promised to stay with its sender and the site owner, so approved viewers and visitors get only the goal's title and date.
-    const goalReq = acc.owner || acc.admin ? await env.DB.prepare("SELECT title, body, created_at FROM requests WHERE case_id = ? ORDER BY created_at LIMIT 1").bind(row.id).first<{ title: string; body: string; created_at: string }>() : null;
-    const goal = { setAt: row.created_at, request: goalReq ? { title: goalReq.title, body: goalReq.body, sentAt: goalReq.created_at } : null };
+    // Stage 1a reads like every other stage: whoever can open the page reads the goal in full. A private page already stops at its card for everyone else. Request files stay with the sender and the site owner.
+    const goalReq = await env.DB.prepare("SELECT title, body, created_at FROM requests WHERE case_id = ? ORDER BY created_at LIMIT 1").bind(row.id).first<{ title: string; body: string; created_at: string }>();
+    const goal = { setAt: row.created_at, request: goalReq ? { title: goalReq.title, body: goalReq.body, sentAt: goalReq.created_at } : null, text: goalReq ? null : row.goal_text || null };
     const pub = { goal, title: row.title, name: row.p_name, profileSlug: row.p_slug, status: row.status, costUsd: ((costR.results[0] as any)?.micro ?? 0) / 1_000_000, editable, seeAnswers: acc.seeAnswers, round: row.round ?? 1, revision, viewer: !editable && acc.seeAnswers, asAdmin: acc.admin && !editable && !acc.viewer, private: !!row.private, caseId: row.id, steps, openStep: open?.n ?? null, rerouting: !!rerouteR.results[0] };
     const logs: Record<string, unknown> = {};
     for (const x of subs.results) logs[x.step_n] = { seq: x.seq, submittedAt: x.submitted_at, items: parse(x.payload, []) };
@@ -1038,6 +1040,17 @@ async function admin(request: Request, env: Env, parts: string[], ray: string) {
       audit(env, id, "admin", "answers_imported", String(entries.length), ray),
     ]);
     return submit(env, row, "import-" + randomToken().slice(0, 16), ray);
+  }
+  if (sub === "goal" && request.method === "POST") {
+    // Sets the goal in full on a page started without a goal request.
+    const b = await request.json().catch(() => null) as { text?: unknown } | null;
+    if (typeof b?.text !== "string" || b.text.length > 20000) return json({ error: "text must be a string of at most 20,000 characters" }, 400);
+    if (await env.DB.prepare("SELECT 1 FROM requests WHERE case_id = ?").bind(id).first()) return json({ error: "this page's goal is its request" }, 409);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE cases SET goal_text = ?, updated_at = ? WHERE id = ?").bind(b.text.trim() || null, now, id),
+      audit(env, id, "admin", "goal_set", String(b.text.trim().length), ray),
+    ]);
+    return json({ ok: true });
   }
   if (sub === "costs" && request.method === "POST") {
     const b = await request.json().catch(() => null) as { usd?: unknown; label?: unknown } | null;

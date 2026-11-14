@@ -227,11 +227,13 @@ ok((await txt("#trackRound")).includes("Round 2") && (await txt("#trackRound")).
 pp("import", first.id, "--answers", qf + ".ans0");
 ok(/added the next stage/.test(pp("publish", first.id, "--plan", qf + ".plan")) && (await (await fetch(first.api)).json()).status === "plan_ready", "a plan after submitted answers becomes the final report, Path ready, with no flag");
 ok(ppFails("publish", first.id, "--new-step", "Another path", "--plan", qf + ".plan"), "nothing can be added after the final report");
+pp("goal", first.id, "--text", "Find a calm side path that fits around a full-time job.");
+ok((await (await fetch(first.api)).json()).goal.text.startsWith("Find a calm side path"), "a public page's goal in full reaches visitors too");
 await page.goto(first.link, { waitUntil: "networkidle0" }); await page.waitForSelector("#stepTabs:not([hidden])");
 ok((await page.$$("#stepTabs .steptab")).length === 3 && (await txt("#plan")).includes("Old path") && (await page.$$(".profile")).length === 0, "steps appear as views on the same probe, never past 4a");
 ok((await page.$eval("#stepTabs .steptab", (b) => b.dataset.step + " " + b.textContent)) === "goal Stage 1aGoal", "every probe opens its stages with the Stage 1a goal");
 await page.click('#stepTabs [data-step="goal"]'); await page.waitForSelector("#goalBox:not([hidden])");
-ok((await txt("#goalBody")).includes("First goal") && (await page.$eval("#planBox", (e) => e.hidden)) && !(await txt("#goalBody")).includes("queued"), "the goal tab shows the goal, and only the goal");
+ok((await txt("#goalBody")).includes("First goal") && (await page.$eval("#planBox", (e) => e.hidden)) && !(await txt("#goalBody")).includes("queued") && (await txt("#goalBody")).includes("The brief") && (await txt("#goalBody")).includes("calm side path"), "the goal tab shows the goal in full, and only the goal");
 await page.click('#stepTabs [data-step="1"]'); await page.waitForFunction(() => document.querySelector("#viewList").textContent.includes("round two answer"));
 ok(true, "the signed-in profile can reread this round's answers");
 await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("#viewQs:not([hidden])");
@@ -560,7 +562,7 @@ pp("approve", ref); const queuedW = JSON.parse(pp("pending")).find((w) => w.id =
 const queuedCard = (await (await fetch(base + "/api/probes")).json()).profiles.flatMap((p) => p.pages).find((g) => g.title === "Become a product manager");
 ok(queuedCard && queuedCard.status === "draft" && queuedW.path && queuedW.path.endsWith("/" + queuedCard.slug), "an approved request shows on Probes and links from pending work");
 const queuedApi = base + queuedW.path.replace("/probes/", "/api/pages/"), anonGoal = await (await fetch(queuedApi)).json();
-ok(anonGoal.goal && anonGoal.goal.setAt && anonGoal.goal.request === null && !JSON.stringify(anonGoal).includes("support into product"), "its goal page is public without the request text");
+ok(anonGoal.goal && anonGoal.goal.setAt && anonGoal.goal.request && anonGoal.goal.request.body.includes("support into product") && anonGoal.goal.text === null, "a public probe's goal page shows the request text to everyone");
 const ownGoal = await (await fetch(queuedApi, { headers: { Cookie: sessionC } })).json();
 ok(ownGoal.goal.request && ownGoal.goal.request.body.includes("support into product"), "the sender sees their request on the goal page");
 const qp = await browser.newPage(); await qp.goto(base + queuedW.path, { waitUntil: "networkidle0" }); await qp.waitForSelector("#goalBox:not([hidden])");

@@ -97,6 +97,12 @@ switch (cmd) {
     console.log("link: " + c.baseUrl + (await api("GET", "/cases/" + a[0])).path);
     break;
   }
+  case "goal": {
+    // The goal in full for a page started without a goal request, shown on its Stage 1a tab.
+    const f = flag(a, "file"), text = f ? readFileSync(f, "utf8") : flag(a, "text");
+    if (!a[0] || typeof text !== "string") throw new Error("usage: goal ID --file F | --text T");
+    out(await api("POST", `/cases/${a[0]}/goal`, { text })); break;
+  }
   case "cost": out(await api("POST", `/cases/${a[0]}/costs`, { usd: Number(a[1]), label: a.slice(2).join(" ") || "research" })); break;
   case "password": {
     const pw = flag(a, "set") ?? newPassword();
@@ -225,5 +231,5 @@ switch (cmd) {
     }
     break;
   }
-  default: console.log("proofprobe init [--url U] | new --profile NAME --title T [--new-profile] [--request ID] [--private [--teaser T]] | privacy ID private|public [--teaser T] | profiles | pending | approve-profile NAME | reject-profile NAME | requests | request ID | approve ID | reject ID | request-started ID --case CASE | export ID | import ID --answers F | cost ID USD [label] | password ID [--set P] (sets the password of that page's whole profile and signs out its devices) | admin-setup | publish ID [--intro F] [--questions F] [--plan F] [--status S] [--step N] [--title T] (the stage is worked out: a waiting direction repeats the round, submitted answers move to the next stage) [--allow-drop] | list | link ID | status ID | fetch ID [--seq N] [--out F] | purge ID | tools [STAGE] | call ID STAGE TOOL [BODY|@F] [--query K=V] [--track T] [--why W] [--max-cost USD] [--out F] [--over-budget] | calls ID [--stage S]");
+  default: console.log("proofprobe init [--url U] | new --profile NAME --title T [--new-profile] [--request ID] [--private [--teaser T]] | privacy ID private|public [--teaser T] | profiles | pending | approve-profile NAME | reject-profile NAME | requests | request ID | approve ID | reject ID | request-started ID --case CASE | export ID | import ID --answers F | goal ID --file F|--text T (the goal in full for a page started without a request) | cost ID USD [label] | password ID [--set P] (sets the password of that page's whole profile and signs out its devices) | admin-setup | publish ID [--intro F] [--questions F] [--plan F] [--status S] [--step N] [--title T] (the stage is worked out: a waiting direction repeats the round, submitted answers move to the next stage) [--allow-drop] | list | link ID | status ID | fetch ID [--seq N] [--out F] | purge ID | tools [STAGE] | call ID STAGE TOOL [BODY|@F] [--query K=V] [--track T] [--why W] [--max-cost USD] [--out F] [--over-budget] | calls ID [--stage S]");
 }

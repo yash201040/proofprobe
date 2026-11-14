@@ -45,7 +45,7 @@ Local test: put `ADMIN_TOKEN_SHA256=<hash>` and `PASSWORD_KEY=<base64 key>` in `
 - The cost shown on a page is treg data spend logged with `proofprobe cost`, using the total `proofprobe calls` prints. Claude usage is not included.
 - Submissions are append-only. A database trigger blocks updates, and each log stores a SHA-256 so corruption is detectable.
 - Page content is rendered as text only, so stored content cannot inject markup.
-- CVs and research notes stay in `.proofprobe/` on this machine, which git ignores. The server holds what the site needs: questions, research, costs, answers and decisions (submitted ones are public on public pages, drafts stay private), and goal requests with their files (private to the owner).
+- CVs and research notes stay in `.proofprobe/` on this machine, which git ignores. The server holds what the site needs: questions, research, costs, answers and decisions (submitted ones are public on public pages, drafts stay private), and goal requests with their files (private to the owner until approved; then the request text becomes the page's Stage 1a goal, as public as the page, while files stay private).
 - Answer text and tokens are never logged.
 - Spam limits run on the free tier: per-device and per-profile hourly and daily caps on profile applications, goal requests and access requests, a cap of 3 waiting requests per profile, a 500 MB ceiling on uploaded files, a 1 MB limit on other requests, a hidden honeypot field and a minimum fill time on forms, a pause after 20 wrong sign-ins from one device, and a check that writes come from this site.
 
