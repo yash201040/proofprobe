@@ -265,13 +265,23 @@ async function pageForApprovedRequest(env: Env, requestId: string, ray: string) 
   if (!p) return;
   await createCase(env, p, q.title, { private: !!q.private, teaser: q.teaser, requestId }, new Date().toISOString(), ray);
 }
-async function setRequestStatus(env: Env, id: string, status: string, caseId: string | null, ray: string) {
+// The states a request may move from. A repeated click or a stale tab changes nothing, so a request is approved once
+// and never falls back from started. Rejecting is refused once approval has made the request's page.
+const REQUEST_FROM: Record<string, string[]> = { approved: ["new", "rejected"], rejected: ["new", "approved"], started: ["new", "approved"] };
+async function setRequestStatus(env: Env, id: string, status: string, caseId: string | null, ray: string): Promise<{ ok: true } | { ok: false; status: string | null }> {
+  const from = REQUEST_FROM[status] ?? [];
+  const w = await env.DB.prepare(`UPDATE requests SET status = ?, case_id = COALESCE(?, case_id), decided_at = ? WHERE id = ? AND status IN (${from.map(() => "?").join(",")})${status === "rejected" ? " AND case_id IS NULL" : ""}`)
+    .bind(status, caseId, new Date().toISOString(), id, ...from).run();
+  if (!w.meta.changes) {
+    const cur = await env.DB.prepare("SELECT status FROM requests WHERE id = ?").bind(id).first<{ status: string }>();
+    return { ok: false, status: cur?.status ?? null };
+  }
   await env.DB.batch([
-    env.DB.prepare("UPDATE requests SET status = ?, case_id = COALESCE(?, case_id), decided_at = ? WHERE id = ?").bind(status, caseId, new Date().toISOString(), id),
     // A private request makes its page private. A public one leaves the page as it is.
     ...(caseId ? [env.DB.prepare("UPDATE cases SET private = MAX(private, (SELECT private FROM requests WHERE id = ?)), teaser = COALESCE(teaser, (SELECT teaser FROM requests WHERE id = ?)) WHERE id = ?").bind(id, id, caseId)] : []),
     audit(env, null, "admin", "request_" + status, "request=" + id, ray),
   ]);
+  return { ok: true };
 }
 async function downloadFile(env: Env, requestId: string, fileId: string) {
   const f = await env.DB.prepare("SELECT name FROM request_files WHERE id = ? AND request_id = ?").bind(fileId, requestId).first<{ name: string }>();
@@ -309,8 +319,8 @@ async function costUsd(env: Env, caseId: string) {
   return (r?.micro ?? 0) / 1_000_000;
 }
 async function summaries(env: Env, caseId: string) {
-  const r = await env.DB.prepare("SELECT seq, submitted_at, answered, total, changed_json FROM submissions WHERE case_id = ? ORDER BY seq").bind(caseId).all();
-  return r.results.map((x: any) => ({ seq: x.seq, submittedAt: x.submitted_at, answered: x.answered, total: x.total, changed: parse(x.changed_json, []) }));
+  const r = await env.DB.prepare("SELECT seq, step_n, round, submitted_at, answered, total, changed_json FROM submissions WHERE case_id = ? ORDER BY seq").bind(caseId).all();
+  return r.results.map((x: any) => ({ seq: x.seq, stepN: x.step_n, round: x.round, submittedAt: x.submitted_at, answered: x.answered, total: x.total, changed: parse(x.changed_json, []) }));
 }
 async function summariesWithStep(env: Env, caseId: string) {
   const r = await env.DB.prepare("SELECT seq, step_n, round, submitted_at, answered, total, changed_json FROM submissions WHERE case_id = ? ORDER BY seq").bind(caseId).all<any>();
@@ -500,9 +510,24 @@ async function accessFor(request: Request, env: Env, row: { id: string; profile_
 // A private page's address ends in a random suffix, so nobody can confirm a guessed title from its 403.
 const PRIVATE_SUFFIX = /-p[a-z0-9]{7}$/;
 const suffixToken = () => Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+// A private page gets an unguessable address. Going public again gives back the plain one when it is still free,
+// and links to the other form redirect (see movedPage), so a shared link keeps working either way.
 async function applyPrivateSlug(env: Env, id: string) {
-  const c = await env.DB.prepare("SELECT slug, private FROM cases WHERE id = ?").bind(id).first<{ slug: string; private: number }>();
-  if (c?.private && !PRIVATE_SUFFIX.test(c.slug)) await env.DB.prepare("UPDATE cases SET slug = ? WHERE id = ?").bind(c.slug + "-p" + suffixToken(), id).run();
+  const c = await env.DB.prepare("SELECT slug, private, profile_id FROM cases WHERE id = ?").bind(id).first<{ slug: string; private: number; profile_id: string }>();
+  if (!c) return;
+  if (c.private && !PRIVATE_SUFFIX.test(c.slug)) await env.DB.prepare("UPDATE cases SET slug = ? WHERE id = ?").bind(c.slug + "-p" + suffixToken(), id).run();
+  if (!c.private && PRIVATE_SUFFIX.test(c.slug)) {
+    const base = c.slug.replace(PRIVATE_SUFFIX, "");
+    if (!(await env.DB.prepare("SELECT 1 FROM cases WHERE profile_id = ? AND slug = ?").bind(c.profile_id, base).first())) await env.DB.prepare("UPDATE cases SET slug = ? WHERE id = ?").bind(base, id).run();
+  }
+}
+// A public page reached by its address from before a privacy change. Private pages never redirect, so an old link can't reveal one.
+async function movedPage(env: Env, profileSlug: string, slug: string) {
+  if (await env.DB.prepare("SELECT 1 FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE p.slug = ? AND c.slug = ?").bind(profileSlug, slug).first()) return null;
+  const base = slug.replace(PRIVATE_SUFFIX, "");
+  const hits = await env.DB.prepare("SELECT c.slug FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE p.slug = ? AND p.status = 'active' AND c.private = 0 AND (c.slug = ? OR c.slug LIKE ?)").bind(profileSlug, base, base + "-p_______").all<{ slug: string }>();
+  const hit = hits.results.find((x) => x.slug !== slug && x.slug.replace(PRIVATE_SUFFIX, "") === base);
+  return hit ? `/probes/${profileSlug}/${hit.slug}` : null;
 }
 const cleanTeaser = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, MAX_TEASER) : "");
 const retryAt = (decidedAt: string | null) => new Date(new Date(decidedAt ?? 0).getTime() + ACCESS_COOLDOWN_DAYS * 86_400_000).toISOString();
@@ -540,12 +565,14 @@ async function accountApi(request: Request, env: Env, sub: string, ray: string) 
   const me = await signedIn(request, env);
   if (!me) return json({ error: "sign_in_required" }, 401);
   if (!sub && request.method === "GET") {
-    const [mine, incoming, outgoing] = await env.DB.batch([
+    const [mine, incoming, outgoing, asked] = await env.DB.batch([
       env.DB.prepare("SELECT c.id, c.title, c.slug, c.status, c.private, c.teaser FROM cases c WHERE c.profile_id = ? ORDER BY c.created_at").bind(me.id),
       env.DB.prepare(`SELECT a.case_id, a.viewer_id, a.status, a.note, a.requested_at, a.decided_at, c.title, v.name AS viewer FROM access a
         JOIN cases c ON c.id = a.case_id JOIN profiles v ON v.id = a.viewer_id WHERE c.profile_id = ? AND a.status IN ('pending','approved') ORDER BY a.requested_at DESC`).bind(me.id),
       env.DB.prepare(`SELECT a.case_id, a.status, a.requested_at, a.decided_at, c.private, c.teaser, c.title, c.slug, c.status AS page_status, o.name AS owner, o.slug AS owner_slug FROM access a
         JOIN cases c ON c.id = a.case_id JOIN profiles o ON o.id = c.profile_id WHERE a.viewer_id = ? ORDER BY a.requested_at DESC LIMIT 100`).bind(me.id),
+      // The profile's own goal requests, so the outcome can be checked here. There are no email alerts.
+      env.DB.prepare("SELECT r.id, r.title, r.status, r.created_at, r.decided_at, c.slug FROM requests r LEFT JOIN cases c ON c.id = r.case_id WHERE r.profile_id = ? ORDER BY r.created_at DESC LIMIT 50").bind(me.id),
     ]);
     return json({
       name: me.name, slug: me.slug,
@@ -553,6 +580,7 @@ async function accountApi(request: Request, env: Env, sub: string, ray: string) 
       incoming: (incoming.results as any[]).map((a) => ({ caseId: a.case_id, viewerId: a.viewer_id, viewer: a.viewer, title: a.title, status: a.status, note: a.note ?? "", requestedAt: a.requested_at, decidedAt: a.decided_at })),
       // Others' titles stay hidden until access is approved, or the research is public again.
       outgoing: (outgoing.results as any[]).map((a) => { const open = a.status === "approved" || !a.private; return { caseId: a.case_id, owner: a.owner, teaser: a.teaser ?? "", title: open ? a.title : null, path: open ? `/probes/${a.owner_slug}/${a.slug}` : null, status: a.status, requestedAt: a.requested_at, decidedAt: a.decided_at, retryAt: a.status === "rejected" || a.status === "revoked" ? retryAt(a.decided_at) : null }; }),
+      requests: (asked.results as any[]).map((r) => ({ id: r.id, title: r.title, status: r.status, sentAt: r.created_at, decidedAt: r.decided_at, path: r.slug ? `/probes/${me.slug}/${r.slug}` : null })),
     });
   }
   if (request.method !== "POST") return notFound();
@@ -732,7 +760,8 @@ async function adminSite(request: Request, env: Env, parts: string[], ray: strin
     if (!sub && request.method === "POST") {
       const b = await request.json().catch(() => null) as { status?: string } | null;
       if (b?.status !== "approved" && b?.status !== "rejected") return json({ error: "bad_status" }, 400);
-      await setRequestStatus(env, id, b.status, null, ray);
+      const done = await setRequestStatus(env, id, b.status, null, ray);
+      if (!done.ok) return json({ error: "stale", status: done.status }, done.status ? 409 : 404);
       if (b.status === "approved") await pageForApprovedRequest(env, id, ray);
       return json({ ok: true });
     }
@@ -902,7 +931,8 @@ async function admin(request: Request, env: Env, parts: string[], ray: string) {
         const pageOwner = (pair[0].results[0] as any)?.profile_id, asker = (pair[1].results[0] as any)?.profile_id;
         if (!pageOwner || !pair[1].results.length || (asker && asker !== pageOwner)) return json({ error: "request_mismatch" }, 400);
       }
-      await setRequestStatus(env, id, b!.status!, b!.caseId ?? null, ray);
+      const done = await setRequestStatus(env, id, b!.status!, b!.caseId ?? null, ray);
+      if (!done.ok) return json({ error: "stale", status: done.status }, done.status ? 409 : 404);
       if (b!.caseId) await applyPrivateSlug(env, b!.caseId);
       if (b!.status === "approved") await pageForApprovedRequest(env, id, ray);
       return json({ ok: true });
@@ -1025,7 +1055,7 @@ async function admin(request: Request, env: Env, parts: string[], ray: string) {
       env.DB.prepare("UPDATE cases SET status = ?, updated_at = ? WHERE id = ?").bind(b.status ?? autoStatus, now, id),
       audit(env, id, "admin", "update", Object.keys(b).join(","), ray),
     ]);
-    if (b.private === true) await applyPrivateSlug(env, id);
+    if (typeof b.private === "boolean") await applyPrivateSlug(env, id);
     const moved = await env.DB.prepare("SELECT c.slug, p.slug AS p_slug FROM cases c JOIN profiles p ON p.id = c.profile_id WHERE c.id = ?").bind(id).first<{ slug: string; p_slug: string }>();
     return json({ ok: true, mode: newRound ? "new_round" : newStepTitle !== null ? "next_step" : changesContent ? "update" : "settings", round: newRound ? round + 1 : round, path: moved ? `/probes/${moved.p_slug}/${moved.slug}` : null });
   }
@@ -1085,6 +1115,10 @@ export default {
     try {
       if (!parts.length && page) return html(LANDING, request);
       if (parts[0] === "assets" && parts[1] === "account.js" && page) return new Response(ACCOUNT, { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" } });
+      if (parts[0] === "probes" && parts.length === 3 && page) {
+        const to = await movedPage(env, parts[1], parts[2]);
+        if (to) return new Response(null, { status: 301, headers: { ...SEC, Location: to + url.search } });
+      }
       if (parts[0] === "probes" && (parts.length === 1 || parts.length === 3) && page) return html(APP, request);
       if (parts[0] === "admin" && parts.length === 1 && page) return html(ADMIN, request);
       if (parts[0] === "request" && parts.length === 1 && page) return html(REQUEST, request);

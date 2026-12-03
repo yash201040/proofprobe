@@ -29,10 +29,14 @@ section.box h2{display:flex;align-items:center;gap:8px}.count{font:600 13px var(
 .item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.item:first-of-type{border-top:0}
 .item b{font-weight:600}.item small{display:block;color:var(--muted);font-size:14.5px}.item .note{grid-column:1/-1;color:var(--ink);font-size:15.5px;background:var(--bg);padding:8px 10px;border-radius:6px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
-.acts button{min-height:40px;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--surface)}
+.acts button{min-height:40px;padding:7px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--surface);font:600 15.5px var(--body);cursor:pointer}.acts button:disabled{background:transparent;color:var(--muted);border:1px dashed var(--muted);cursor:not-allowed}
+.send{min-height:44px;padding:9px 18px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--surface);font:600 16px var(--body);cursor:pointer}
+.notice{margin-top:26px;font-size:15px;color:var(--muted)}
+.warn{font-size:15px;color:var(--muted);border-left:3px solid var(--accent);padding:2px 0 2px 10px}
+.chip.new{color:#8A5A00;background:#F6E7C8}.chip.started{color:var(--go);background:color-mix(in srgb,var(--go) 14%,transparent)}
 .acts button.ghost{background:transparent;color:var(--accent)}.acts button.danger{background:transparent;color:var(--stop);border-color:var(--stop)}
 .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:600;font-size:14px}.chip.pending{color:#8A5A00;background:#F6E7C8}.chip.approved{color:var(--go);background:color-mix(in srgb,var(--go) 14%,transparent)}.chip.rejected,.chip.revoked{color:var(--stop);background:color-mix(in srgb,var(--stop) 14%,transparent)}.chip.private{color:var(--accent);background:var(--accent-soft)}
-@media (prefers-color-scheme:dark){.chip.pending{color:#F2C46B;background:#3A2E12}}
+@media (prefers-color-scheme:dark){.chip.pending,.chip.new{color:#F2C46B;background:#3A2E12}}
 input[type=text]{width:100%;padding:9px 12px;font:400 16px/1.5 var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}input[type=text]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}.privacy input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 .privacy{display:grid;gap:8px;grid-column:1/-1}.privacy label{display:flex;align-items:center;gap:8px;font-weight:600}.privacy input[type=text]{max-width:520px}
 .msg{min-height:22px;color:var(--muted);font-size:15px;margin-top:8px}
@@ -43,16 +47,17 @@ input[type=text]{width:100%;padding:9px 12px;font:400 16px/1.5 var(--body);color
 <main>
   <h1>Your account</h1>
   <p class="lede" id="lede">Decide who can see your private research, and track your own access requests.</p>
-  <section class="gate" id="gate" hidden><h2>Sign in to see your account</h2><p>Your requests and private research are only shown to you.</p><p><button type="button" class="send" id="gateSign" style="min-height:44px;padding:9px 18px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--surface)">Sign in</button></p></section>
+  <section class="gate" id="gate" hidden><h2>Sign in to see your account</h2><p>Your requests and private research are only shown to you.</p><p><button type="button" class="send" id="gateSign">Sign in</button></p></section>
   <div id="app" hidden>
     <section class="box"><h2>Requests waiting for you <span class="count" id="inCount">0</span></h2><div id="incoming"></div></section>
     <section class="box"><h2>Who can see your private research</h2><div id="viewers"></div></section>
     <section class="box"><h2>Your probes</h2><p class="lede" style="margin:0 0 6px">Private probes show on Probes as a card with only your teaser and stage. Approved people can read everything, but only you can change it.</p><div id="mine"></div></section>
+    <section class="box"><h2>Your goal requests</h2><div id="asked"></div></section>
     <section class="box"><h2>Your requests to see others' research</h2><div id="outgoing"></div></section>
     <p class="msg" id="msg" role="status"></p>
   </div>
 </main>
-<p class="notice">Requests show here and as a number on your account button. There are no email or phone alerts.</p>
+<p class="notice">Access requests show here and as a number on your account button, and your goal requests show their outcome here. There are no email or phone alerts.</p>
 </div>
 <script src="/assets/account.js"></script>
 <script>
@@ -60,6 +65,7 @@ const $=id=>document.getElementById(id);
 const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const fmt=iso=>iso?new Date(iso).toLocaleDateString([],{dateStyle:"medium"}):"";
 const NAMES={pending:"Pending",approved:"Approved",rejected:"Rejected",revoked:"Access removed"};
+const ASKED={new:["Waiting for review","new"],approved:["Accepted, research queued","approved"],started:["Research under way","started"],rejected:["Not accepted","rejected"]};
 async function call(path,body){const r=await fetch("/api/account"+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error("http");e.status=r.status;e.body=d;throw e}return d}
 function btn(label,cls,fn){const b=el("button",label,cls);b.type="button";b.addEventListener("click",async()=>{b.disabled=true;try{await fn();await load()}catch(e){$("msg").textContent=e.status===409?"That changed since you loaded this page, so it was refreshed.":"That didn't save. Check your connection and try again.";await load()}});return b}
 async function load(){
@@ -79,7 +85,14 @@ async function load(){
     const box=el("div",null,"privacy"),lab=el("label"),cb=el("input"),tz=el("input");cb.type="checkbox";cb.checked=c.private;cb.dataset.case=c.caseId;lab.append(cb,"Keep this research private");
     tz.type="text";tz.maxLength=140;tz.value=c.teaser;tz.placeholder="Teaser shown on the card, without personal details";tz.setAttribute("aria-label","Teaser for "+c.title);tz.hidden=!c.private;
     const save=btn("Save","ghost",()=>call("/privacy",{caseId:c.caseId,private:cb.checked,teaser:tz.value}).then(()=>{$("msg").textContent=cb.checked?"Saved. "+c.title+" is private.":"Saved. "+c.title+" is public."}));
-    cb.addEventListener("change",()=>{tz.hidden=!cb.checked});const row=el("div",null,"acts");row.style.justifyContent="flex-start";row.appendChild(save);box.append(lab,tz,row);it.append(t,el("span"),box);mine.appendChild(it)});
+    const warn=el("p",null,"warn");warn.hidden=true;save.hidden=true;
+    cb.addEventListener("change",()=>{tz.hidden=!cb.checked;const changed=cb.checked!==c.private;warn.hidden=save.hidden=!changed;save.textContent=cb.checked?"Make private":"Make public";
+      warn.textContent=cb.checked?"Only you, people you approve and the site owner will be able to open it. It gets a new, unguessable address, so links you've shared stop working for everyone else.":"Anyone will be able to read it, including its submitted answers. It gets its plain address back, and links from while it was private still work."});
+    tz.addEventListener("input",()=>{if(cb.checked&&c.private){save.hidden=false;save.textContent="Save teaser"}});
+    const row=el("div",null,"acts");row.style.justifyContent="flex-start";row.appendChild(save);box.append(lab,warn,tz,row);it.append(t,el("span"),box);mine.appendChild(it)});
+  const asked=$("asked");asked.textContent="";if(!d.requests.length){const p=el("p","You haven't sent a goal request yet. ","empty"),a=el("a","Request a probe");a.href="/request";p.appendChild(a);asked.appendChild(p)}
+  d.requests.forEach(q=>{const it=el("div",null,"item"),t=el("div"),head=q.path?el("a",q.title):el("b",q.title);if(q.path)head.href=q.path;const n=ASKED[q.status]||[q.status,""];
+    t.append(head,el("small","Sent "+fmt(q.sentAt)+(q.decidedAt&&q.status!=="new"?" · decided "+fmt(q.decidedAt):"")));it.append(t,el("span",n[0],"chip "+n[1]));asked.appendChild(it)});
   const out=$("outgoing");out.textContent="";if(!d.outgoing.length)out.appendChild(el("p","You haven't asked to see anyone's private research.","empty"));
   d.outgoing.forEach(a=>{const it=el("div",null,"item"),t=el("div");const head=a.title?el("a",a.title):el("b",(a.teaser||"Private research"));if(a.path)head.href=a.path;t.append(head,el("small","By "+a.owner+" · asked "+fmt(a.requestedAt)+(a.retryAt&&new Date(a.retryAt)>new Date()?" · you can ask again from "+fmt(a.retryAt):"")));
     it.append(t,el("span",NAMES[a.status]||a.status,"chip "+a.status));out.appendChild(it)});

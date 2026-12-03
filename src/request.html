@@ -70,9 +70,9 @@ button{font:600 16px var(--body);cursor:pointer}.rm{flex:none;min-height:34px;pa
     <button class="send" id="send" type="submit">Send request</button>
     <p class="err" id="err" role="alert"></p>
   </form>
-  <p class="notice">Your documents stay private to you and the owner. If it's accepted, the research page is public unless you chose private above, and its first stage shows your goal as you wrote it here. On a public probe, the goal and the answers you submit are public too, so choose private if they're personal.</p>
+  <p class="notice" id="formNotice" hidden>Your documents stay private to you and the owner. If it's accepted, the research page is public unless you chose private above, and its first stage shows your goal as you wrote it here. On a public probe, the goal and the answers you submit are public too, so choose private if they're personal.</p>
 </main>
-<section class="done" id="done" hidden><h2>Request received</h2><p>We'll review it and contact you with the outcome. Your reference is <strong id="ref"></strong>.</p><p><a href="/probes">See the probes</a></p></section>
+<section class="done" id="done" hidden><h2>Request received</h2><p>We'll review it and may contact you. Your reference is <strong id="ref"></strong>.</p><p>There are no email alerts, so the outcome shows on <a href="/account">your account page</a>, under Your goal requests. If it's accepted, its page appears on Probes straight away.</p><p><a href="/probes">See the probes</a></p></section>
 </div>
 <script src="/assets/account.js"></script>
 <script>
@@ -93,7 +93,7 @@ function add(list){
   render();
 }
 let opened=Date.now();$("private").addEventListener("change",e=>{$("teaserBox").hidden=!e.target.checked});
-PP.ready.then(me=>{if(me){opened=Date.now();$("form").hidden=false;$("asWho").textContent="Requesting as "+me.name}else $("gate").hidden=false});
+PP.ready.then(me=>{if(me){opened=Date.now();$("form").hidden=false;$("formNotice").hidden=false;$("asWho").textContent="Requesting as "+me.name}else $("gate").hidden=false});
 $("gateSign").addEventListener("click",()=>PP.open(""));$("gateApply").addEventListener("click",()=>PP.apply(""));
 $("files").addEventListener("change",e=>{add(e.target.files);e.target.value=""});
 const drop=$("drop");drop.addEventListener("click",()=>$("files").click());

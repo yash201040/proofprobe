@@ -4,9 +4,9 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <style>
 /* A signal chart: the page clears gates in order, and state shows as go / caution / stop. */
-:root{--bg:#EDF1EF;--surface:#FBFCFB;--ink:#15242B;--muted:#50626A;--line:#C8D3D0;--accent:#0A6670;--accent-soft:#D5E8E7;--go:#1B7249;--go-soft:#D9EEE2;--wait:#8F5B00;--wait-soft:#F5E8CC;--stop:#A8352B;--stop-soft:#F6DDD9;--info:#1F5F99;--info-soft:#DBE8F5;--zebra:#F1F5F3;
+:root{--bg:#EDF1EF;--surface:#FBFCFB;--ink:#15242B;--muted:#50626A;--line:#C8D3D0;--accent:#0A6670;--accent-soft:#D5E8E7;--go:#1B7249;--go-soft:#D9EEE2;--wait:#8F5B00;--wait-soft:#F5E8CC;--stop:#A8352B;--stop-soft:#F6DDD9;--info:#1F5F99;--info-soft:#DBE8F5;--zebra:#F1F5F3;--field:#748582;
 --display:"Familjen Grotesk","Segoe UI",system-ui,sans-serif;--body:"Source Sans 3","Segoe UI",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--bg:#0F181C;--surface:#172329;--ink:#E5EEEE;--muted:#A0B1B6;--line:#31424A;--accent:#5FC6C9;--accent-soft:#17383D;--go:#6FD09D;--go-soft:#153527;--wait:#E9BC68;--wait-soft:#3A2C12;--stop:#F0978C;--stop-soft:#42201C;--info:#8FC1F0;--info-soft:#16304A;--zebra:#1C2A31;color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root{--bg:#0F181C;--surface:#172329;--ink:#E5EEEE;--muted:#A0B1B6;--line:#31424A;--accent:#5FC6C9;--accent-soft:#17383D;--go:#6FD09D;--go-soft:#153527;--wait:#E9BC68;--wait-soft:#3A2C12;--stop:#F0978C;--stop-soft:#42201C;--info:#8FC1F0;--info-soft:#16304A;--zebra:#1C2A31;--field:#62767E;color-scheme:dark}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--body)}
 .wrap{max-width:1440px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
@@ -30,12 +30,12 @@ summary::before{content:"▸";color:var(--accent);margin-right:8px;display:inlin
 .bar{position:sticky;top:0;z-index:4;background:var(--bg);padding-block:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
 .count{font:500 13px var(--mono);color:var(--muted);margin-right:auto}
 button{font:600 15px var(--body);padding:7px 13px;border-radius:5px;border:1px solid var(--accent);background:var(--accent);color:var(--surface);cursor:pointer}
-button:disabled{opacity:.55;cursor:not-allowed}
+button:disabled{opacity:1;cursor:not-allowed;background:transparent;color:var(--muted);border:1px dashed var(--field)}
 .sec{background:var(--surface);border:1px solid var(--line);padding:18px;margin:0;min-width:0}
 .sec.first{border:2px solid var(--stop)}.sec h3 small{display:block;font:400 16px var(--body);color:var(--muted);margin-top:4px}
 .qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:24px 36px;margin-top:14px}.q{display:grid;grid-template-columns:38px minmax(0,1fr);gap:0 8px}
 .num{font:500 14px/1.6 var(--mono);color:var(--accent)}.q label{font-weight:600;display:block}.why{font-size:15px;color:var(--muted);margin-top:2px}
-textarea{grid-column:2;width:100%;min-height:76px;margin-top:7px;padding:8px 10px;font:400 16px/1.45 var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;resize:vertical}
+textarea{grid-column:2;width:100%;min-height:76px;margin-top:7px;padding:8px 10px;font:400 16px/1.45 var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--field);border-radius:4px;resize:vertical}
 .saverow{grid-column:2;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:7px}.saverow button{padding:4px 12px;font-size:14.5px}
 .state{font-size:14.5px;color:var(--muted)}.state.ok{color:var(--go)}.state.warn{color:var(--wait)}.state.err{color:var(--stop)}
 .alert{background:var(--stop-soft);padding:14px 16px}.log{list-style:none;padding:0;margin:10px 0 0;font-size:15.5px;color:var(--muted)}.log:empty{display:none}
@@ -51,7 +51,7 @@ textarea{grid-column:2;width:100%;min-height:76px;margin-top:7px;padding:8px 10p
 .access{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px;font-size:15.5px;color:var(--muted)}button.ghost{background:transparent;color:var(--accent)}
 .profiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}.profile{background:var(--surface);border:1px solid var(--line);padding:18px}.profile h2{font-size:24px}.pagelink{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line);margin-top:12px;text-decoration:none;color:var(--ink)}.pagelink:hover b{color:var(--accent)}.pagelink small{color:var(--muted);font-size:14.5px}
 .reroute{background:var(--info-soft);padding:14px 16px}.reroute label{font-weight:600;display:block}.reroute small{display:block;font:400 15.5px var(--body);color:var(--muted);margin-top:2px}.reroute textarea{min-height:64px}.reroute .saverow{margin-top:8px}#rerouteInfo{margin-top:14px}
-dialog{width:min(420px,calc(100vw - 32px));padding:22px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.5)}dialog h3{margin-bottom:12px}dialog label{display:block;font-weight:600;margin-bottom:6px}dialog input{width:100%;padding:9px 10px;font:400 16px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px}
+dialog{width:min(420px,calc(100vw - 32px));padding:22px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}dialog::backdrop{background:rgba(0,0,0,.5)}dialog h3{margin-bottom:12px}dialog label{display:block;font-weight:600;margin-bottom:6px}dialog input{width:100%;padding:9px 10px;font:400 16px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--field);border-radius:4px}
 #loadbar{position:fixed;inset:0 0 auto;height:3px;z-index:30;overflow:hidden;background:color-mix(in srgb,var(--accent) 16%,transparent);transition:opacity .25s ease}
 #loadbar::before{content:"";position:absolute;inset:0 auto 0 0;width:38%;border-radius:0 3px 3px 0;background:linear-gradient(90deg,transparent,var(--accent));animation:loadslide .85s cubic-bezier(.45,.05,.3,1) infinite}
 #loadbar.done{opacity:0}#loadbar.done::before{width:100%;animation:none;left:0;background:var(--accent)}
@@ -139,6 +139,12 @@ th{overflow-wrap:normal}
 @media (prefers-reduced-motion:reduce){#unlockfx svg,.fxsh,.fxring{animation:none}.fxtick{stroke-dashoffset:0;animation:none}#unlockfx{animation:fxfade .9s linear forwards}}
 @media (pointer:coarse){summary{min-height:44px}.fold>summary{align-items:center}.sec>summary{align-items:center}details.fold>summary{display:flex;align-items:center}button{min-height:42px}.infobtn{min-height:20px}.saverow button{min-height:40px}}
 .topbar{min-height:68px}
+html,body{overflow-x:clip}
+/* Once the save bar sticks, the strip above it is filled, so text never scrolls under the floating account button. */
+.bar.stuck::before{content:"";position:absolute;left:50%;width:100vw;transform:translateX(-50%);bottom:100%;height:calc(env(safe-area-inset-top,0px) + 70px);background:var(--bg)}
+#qBox,#viewQs{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 76px)}.q{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 140px)}
+#trackNow .cta{margin:6px 0 0;padding:6px 14px;min-height:40px;font-size:15.5px;background:transparent;color:var(--accent)}#trackNow .jump,#viewNote .cta{font-weight:600}
+#viewNote .cta{margin-left:6px;padding:4px 12px;min-height:36px;font-size:15px;background:transparent;color:var(--accent)}
 .bar{top:calc(env(safe-area-inset-top,0px) + 66px)}
 @media (max-width:640px){.bar{top:calc(env(safe-area-inset-top,0px) + 62px)}}
 #sortBtn{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px;min-width:206px;padding-inline:14px 13px}#sortBtn::after,#filterBtn::after{content:"";width:8px;height:8px;margin-top:-4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s ease;flex:none}#sortBtn[aria-expanded=true]::after,#filterBtn[aria-expanded=true]::after{transform:translateY(3px) rotate(225deg)}
@@ -154,7 +160,7 @@ th{overflow-wrap:normal}
 @media (prefers-reduced-motion:reduce){#profiles,#dirEmpty{transition:none}}
 .dtext{font-weight:600}.lean{font-style:italic}.qa p.lean{font-style:italic}
 .decide{grid-column:2;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:9px}.choices{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.q .choice{display:inline-flex}
-.choice{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;background:var(--surface);transition:background .15s ease,border-color .15s ease}
+.choice{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:8px 14px;border:1px solid var(--field);border-radius:999px;cursor:pointer;font-weight:600;background:var(--surface);transition:background .15s ease,border-color .15s ease}
 .choice input{margin:0;accent-color:var(--accent)}
 .choice.good:has(input:checked){background:var(--go-soft);border-color:var(--go);color:var(--go)}.choice.bad:has(input:checked){background:var(--stop-soft);border-color:var(--stop);color:var(--stop)}.choice.info:has(input:checked){background:var(--info-soft);border-color:var(--info);color:var(--info)}
 .choice:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}.choice:has(input:disabled){cursor:default;opacity:.7}
@@ -180,7 +186,7 @@ th{overflow-wrap:normal}
 .reportbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:14px 16px;background:var(--go-soft);margin-bottom:6px}.reportbar .row{display:flex;flex-wrap:wrap;gap:8px}
 .infonote{display:block;font-size:14px;color:var(--muted);font-style:italic;margin-top:3px}
 @media print{
-:root{--bg:#EDF1EF;--surface:#FBFCFB;--ink:#15242B;--muted:#50626A;--line:#C8D3D0;--accent:#0A6670;--accent-soft:#D5E8E7;--go:#1B7249;--go-soft:#D9EEE2;--wait:#8F5B00;--wait-soft:#F5E8CC;--stop:#A8352B;--stop-soft:#F6DDD9;--info:#1F5F99;--info-soft:#DBE8F5;--zebra:#F1F5F3;
+:root{--bg:#EDF1EF;--surface:#FBFCFB;--ink:#15242B;--muted:#50626A;--line:#C8D3D0;--accent:#0A6670;--accent-soft:#D5E8E7;--go:#1B7249;--go-soft:#D9EEE2;--wait:#8F5B00;--wait-soft:#F5E8CC;--stop:#A8352B;--stop-soft:#F6DDD9;--info:#1F5F99;--info-soft:#DBE8F5;--zebra:#F1F5F3;--field:#748582;
 --display:"Familjen Grotesk","Segoe UI",system-ui,sans-serif;--body:"Source Sans 3","Segoe UI",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
 body{background:#fff}#acct,.topbar,.tracker,#stepTabs,#reportBar,#notice,#loadbar,#qBox,#viewQs,#tip,#unlockfx,.infobtn,#rerouteInfo{display:none!important}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}details>summary::before{display:none}.fold{break-inside:avoid-page}
@@ -222,8 +228,8 @@ body{background:#fff}#acct,.topbar,.tracker,#stepTabs,#reportBar,#notice,#loadba
   <div class="reroute"><label for="rerouteText">Not the right direction? <small>Optional. Tell us what you want instead, and you can skip the questions below. We'll redo the research around it.</small></label>
     <textarea id="rerouteText" maxlength="5000" placeholder="Example: Focus on a move into product management, not part-time work."></textarea>
     <div class="saverow"><button type="button" id="rerouteSend" disabled>Send new direction</button><span class="state" id="rerouteState" role="status"></span></div></div>
-  <p id="howTo"><strong>How this works:</strong> Save all changes lights up when you type. Press it to store your answers, then come back any time on any device by signing in. When you're done, press Submit answers at the end. You can edit and submit again, and every submission is kept. Skip any question you'd rather not answer: leave it blank, or add a short note saying why.</p>
-  <div class="bar"><span class="count" id="count" role="status"></span><button type="button" id="saveAll" disabled>Save all changes</button></div>
+  <p id="howTo"></p>
+  <div class="bar"><span class="count" id="count" role="status"></span><button type="button" id="saveAll" disabled>Save now</button></div>
   <form id="form" class="stack" autocomplete="off"></form>
   <div class="sec"><h3>Finished?<small>This sends your saved answers. You can come back, change anything and submit again.</small></h3>
     <div style="margin-top:12px"><button type="button" id="submit" disabled>Submit answers</button></div>
@@ -326,7 +332,7 @@ function renderForm(sections){
       row.append(st,restore);w.append(el("div",String(n),"num"),c);if(ctl)w.appendChild(ctl);w.append(ta,row);qs.appendChild(w);
       blocks[q.id]={ta,st,restore,n,saved:"",savedAt:null,conflict:null,fromTa};
       ta.addEventListener("input",()=>grow(ta));
-      ta.addEventListener("input",()=>{const b=blocks[q.id];saveError=null;submitKey=null;b.conflict=null;if(ta.value===b.saved)delete drafts[q.id];else drafts[q.id]={text:ta.value,base:b.savedAt};putDrafts();paint(q.id);bar()});
+      ta.addEventListener("input",()=>{const b=blocks[q.id];saveError=null;submitKey=null;b.conflict=null;if(ta.value===b.saved)delete drafts[q.id];else drafts[q.id]={text:ta.value,base:b.savedAt};putDrafts();paint(q.id);bar();autosave()});
     });
     box.appendChild(qs);form.appendChild(box);
   });
@@ -345,10 +351,17 @@ function bar(){
   $("count").textContent=saveError||((dec.length?set+" of "+dec.length+" proposals set, the rest stay on Auto":answered+" of "+ids.length+" saved")+(un?" · "+un+" unsaved":""));
   $("count").style.color=saveError?"var(--stop)":"";
   sectionCounts.forEach(x=>{const d=x.ids.filter(i=>blocks[i].fromTa);x.sc.textContent=d.length===x.ids.length?d.filter(i=>!["","Auto"].includes(blocks[i].saved.split("\n")[0].trim())).length+" of "+d.length+" set":x.ids.filter(i=>blocks[i].saved.trim()).length+" of "+x.ids.length+" saved"});
-  const s=$("saveAll");s.disabled=!un||busy||closed;s.textContent=busy&&un?"Saving...":un||!answered?"Save all changes":"All changes saved";
+  const s=$("saveAll");s.disabled=!un||busy||closed;s.textContent=busy&&un?"Saving...":un||!answered?"Save now":"All changes saved";
   $("submit").disabled=busy||closed||un>0;
-  $("submitHint").textContent=un?"Press Save all changes first. Submit unlocks once everything is saved.":"";
+  $("submitHint").textContent=!un?"":saveError?"Your latest changes aren't saved yet. Press Save now to try again.":"Saving your latest changes. Submit unlocks once they're saved.";
+  const j=$("jumpQs");if(j)j.textContent="Go to the "+(dec.length?"decisions ("+set+" of "+dec.length+" set)":"questions ("+answered+" of "+ids.length+" saved)")+" ↓";
 }
+// Answers save by themselves a moment after typing stops. Save now does the same at once.
+let autoT=0;
+function autosave(){clearTimeout(autoT);autoT=setTimeout(()=>{if(busy)autosave();else saveAll()},1500)}
+addEventListener("beforeunload",e=>{if(formReady&&!closed&&ids.some(dirty)){e.preventDefault();e.returnValue=""}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&formReady&&!busy&&!closed&&ids.some(dirty)){clearTimeout(autoT);saveAll()}});
+const stepSubs=(d,n)=>(d.submissions||[]).filter(x=>x.stepN===n&&x.round===(d.round||1));
 async function call(path,opts){
   const r=await fetch(API+path,{...opts,headers:{"Content-Type":"application/json"}});
   const body=await r.json().catch(()=>({}));
@@ -356,7 +369,7 @@ async function call(path,opts){
   return body;
 }
 async function saveAll(){
-  const list=ids.filter(dirty);if(!list.length)return;
+  clearTimeout(autoT);const list=ids.filter(dirty);if(!list.length||busy)return;
   busy=true;saveError=null;bar();
   const sent={},bases={};list.forEach(i=>{sent[i]=blocks[i].ta.value;bases[i]=blocks[i].savedAt});
   try{
@@ -369,6 +382,8 @@ async function saveAll(){
     saveError=e.status===401?"Your session has ended. Please sign in again.":e.status===403?"This form is closed, so nothing was saved.":stale?"Something changed elsewhere. Refresh this page. Your text is kept on this device.":tooLong?"Q"+tooLong.n+" is too long to save. Please shorten it.":"Not saved. Check your connection and try again. Your text is kept on this device.";
   }
   busy=false;bar();
+  // Text typed while this save was in flight goes in the next one.
+  if(!saveError&&ids.some(dirty))autosave();
 }
 $("saveAll").addEventListener("click",saveAll);
 function renderLog(list){const l=$("log");l.textContent="";list.slice().reverse().forEach(s=>l.appendChild(el("li","Submission "+s.seq+": "+fmt(s.submittedAt)+", "+s.answered+" of "+s.total+" answers")))}
@@ -382,9 +397,10 @@ $("submit").addEventListener("click",async()=>{
     const r=await call("/submit",{method:"POST",body:JSON.stringify({key:submitKey})});submitKey=null;
     const nums=r.changed.map(i=>"Q"+(blocks[i]?blocks[i].n:i));
     const change=r.seq>1?(nums.length?" Changed since last time: "+nums.join(", ")+".":" Nothing changed since last time."):"";
-    st.textContent="Submission "+r.seq+" received with "+r.answered+" of "+r.total+" answers."+change+" You can close this page.";
+    const decs=ids.some(i=>blocks[i].fromTa);
+    st.textContent="Submission "+r.seq+" received with "+r.answered+" of "+r.total+(decs?" decisions.":" answers.")+change+" Next, we research "+(decs?"your decisions and build the final report":"your answers")+" on our side, which can take a few days. There are no email alerts, so check back on this page. It updates here when the next stage is ready.";
     busy=false;bar();
-    const d=await fetch(API).then(x=>x.json()).catch(()=>null);if(d&&d.submissions){renderLog(d.submissions);pageData=d;renderTracker(d)}
+    const n=viewN,d=await fetch(API).then(x=>x.json()).catch(()=>null);if(d&&d.submissions){renderLog(stepSubs(d,n));pageData=d;renderTracker(d)}
   }catch(e){st.textContent=e.status===401?"Your session has ended. Please sign in again.":e.status===403?"This form is closed, so nothing was submitted.":"Your submission wasn't confirmed. Check your connection and press Submit answers again."}
   busy=false;bar();
 });
@@ -408,8 +424,10 @@ const stageName=k=>"Stage "+k+" · "+STAGES.find(x=>x[0]===k)[3];
 function fail(m){$("fatalText").textContent=m;$("fatal").hidden=false}
 function notFound(){document.title="Page not found";$("title").textContent="Page not found";const e=$("eyebrow");e.textContent="";const a=el("a","Back to Probes");a.href="/probes";e.appendChild(a);const n=$("notice");if(n)n.hidden=true}
 function showRead(d,s){
-  const qs=s.sections.flatMap(x=>x.questions),log=d.logs&&d.logs[s.n];
-  $("viewNote").textContent=!d.editable?(log?"Submission "+log.seq+", "+fmt(log.submittedAt)+". Read only.":"No answers were submitted for this step."):!log&&isLocked()&&s.n===d.openStep?"Locked. Press Unlock to answer.":log?"Submission "+log.seq+", "+fmt(log.submittedAt)+". Read only.":"No answers were submitted for this step.";
+  const qs=s.sections.flatMap(x=>x.questions),log=d.logs&&d.logs[s.n],vn=$("viewNote");vn.textContent="";
+  const waiting=!log&&s.n===d.openStep&&!finished(d)&&!d.reroute&&!d.rerouting;
+  vn.append(log?"Submission "+log.seq+", "+fmt(log.submittedAt)+". Read only.":d.editable&&isLocked()&&s.n===d.openStep?"Locked. Press Unlock at the top to answer.":waiting&&!d.editable?"No answers yet. Only "+d.name+" can answer, after signing in.":"No answers were submitted for this step.");
+  if(waiting&&!d.editable&&!PP.me)vn.appendChild(signInCta(d,"Sign in to answer"));
   const l=$("viewList");l.textContent="";
   qs.forEach((q,i)=>{const w=el("div",null,"qa");w.appendChild(el("b",(i+1)+". "+q.text));
     if(q.kind==="decision"&&q.lean)w.appendChild(el("p","If left on Auto: "+q.lean,"lean"));
@@ -430,8 +448,9 @@ function showEdit(d,s){
       else if(dr&&dr.base!==b.savedAt){b.conflict=dr.text;delete drafts[id]}
       b.ta.value=drafts[id]?drafts[id].text:b.saved;if(b.fromTa)b.fromTa();paint(id);if(dirty(id)||b.conflict)sectionCounts.forEach(x=>{if(x.ids.includes(id))x.box.open=true});
     });
-    putDrafts();renderLog(d.submissions);bar();ids.forEach(id=>{if(blocks[id].ta.value)requestAnimationFrame(()=>grow(blocks[id].ta))});
-    const last=d.submissions[d.submissions.length-1];
+    // Only this stage's submissions in this round count here, so a new decisions form never looks already sent.
+    const subs=stepSubs(d,s.n);putDrafts();renderLog(subs);bar();ids.forEach(id=>{if(blocks[id].ta.value)requestAnimationFrame(()=>grow(blocks[id].ta))});
+    const last=subs[subs.length-1];
     if(last)$("submitStatus").textContent="Last submitted "+fmt(last.submittedAt)+".";
     if(closed)$("submitStatus").textContent="This form is closed.";
     formReady=true;
@@ -479,7 +498,7 @@ function renderStepBody(d,s){
   $("planTitle").textContent=final?"Final report":kind==="decisions"?"Proposed path":"Recommended path";$("reportBar").hidden=!final;
   $("viewTitle").textContent=kind==="decisions"?"Proposals and decisions":"Questions and answers";
   $("qTitle").textContent=kind==="decisions"?"Your decisions":"Questions";
-  const how=$("howTo");how.textContent="";how.append(el("strong","How this works: "),kind==="decisions"?"Every proposal starts on Auto, which means we decide it for you using the evidence above. Leaving them all on Auto is fine. Choose Accept or Reject only where you feel strongly, and add a note if it needs a condition. Press Save all changes, then Submit decisions. You can change and submit again, and every submission is kept.":"Save all changes lights up when you type. Press it to store your answers, then come back any time on any device by signing in. When you're done, press Submit answers at the end. You can edit and submit again, and every submission is kept. Skip any question you'd rather not answer: leave it blank, or add a short note saying why.");
+  const how=$("howTo");how.textContent="";how.append(el("strong","How this works: "),kind==="decisions"?"Every proposal starts on Auto, which means we decide it for you using the evidence above. Leaving them all on Auto is fine. Choose Accept or Reject only where you feel strongly, and add a note if it needs a condition. Each choice saves by itself, and you can come back on any device by signing in. When you're done, press Submit decisions at the end. You can change and submit again, and every submission is kept.":"Your answers save by themselves a moment after you stop typing, so you can come back any time on any device by signing in. When you're done, press Submit answers at the end. You can edit and submit again, and every submission is kept. Skip any question you'd rather not answer: leave it blank, or add a short note saying why.");
   $("submit").textContent=kind==="decisions"?"Submit decisions":"Submit answers";
   viewN=s.n;if(canEditNow(d)&&s.n===d.openStep)showEdit(d,s);else showRead(d,s);
 }
@@ -490,11 +509,33 @@ function renderTracker(d){
     // From round 2 on, 1a carries a loop mark: a new direction revised the goal and the turns began again.
     if(k==="1a"&&d.round>1){const r=el("span","↺"+d.round,"loopmark");r.title="Round "+d.round+": the goal was revised by a new direction";li.appendChild(r)}
     l.appendChild(li)});
-  const cur=STAGES[at],p=$("trackNow");p.textContent="";
-  {p.append(el("strong","Now: "+stageName(now)+". "),cur[2]==="us"?"This part happens on our side, so there's nothing for you to do yet.":now==="4a"?"Nothing left to do. Read the final report below, or download it.":"It's your turn. "+(d.editable?"":"Only the profile's owner can respond, after signing in."))}
+  const cur=STAGES[at],p=$("trackNow");p.textContent="";p.append(el("strong","Now: "+stageName(now)+". "));
+  if(cur[2]==="us"){
+    // Research waits for the owner and there are no alerts, so say what arrived, when, and where the result will show.
+    const last=Object.values(d.logs||{}).map(x=>x.submittedAt).sort().pop();
+    p.append((d.reroute?"New direction received "+day(d.reroute.at)+". ":now==="1b"&&!d.rerouting?"The goal is queued for research. ":last?(now==="3b"?"Decisions":"Answers")+" received "+day(last)+". ":"")+"The research happens on our side and can take a few days. There are no email alerts, so check back here. This page updates when the next stage is ready.");
+  }else if(now==="4a")p.append("Nothing left to do. Read the final report below, or download it.");
+  else{
+    const verb=now==="3a"?"decide":"answer";
+    if(d.editable&&isLocked())p.append("It's your turn. Press Unlock at the top to "+verb+".");
+    else if(d.editable){p.append("It's your turn. ");const a=el("a","Go to the "+(now==="3a"?"decisions":"questions")+" ↓","jump");a.href="#qBox";a.id="jumpQs";a.addEventListener("click",e=>{e.preventDefault();goToQuestions()});p.appendChild(a)}
+    else{p.append("Waiting for "+d.name+" to "+verb+".");if(!PP.me){p.append(el("br"));p.appendChild(signInCta(d,"Are you "+d.name+"? Sign in to "+verb))}}
+  }
   const rv=$("trackRound");rv.textContent="";rv.hidden=!(d.round>1);
   if(d.round>1){rv.append(el("strong","Round "+d.round+". "),d.revision?"The goal was revised by a new direction on "+day(d.revision.at)+": "+d.revision.message:"The goal was revised by a new direction.")}
   $("tracker").hidden=false;
+  if(formReady)bar();
+}
+function signInCta(d,label){const b=el("button",label,"cta");b.type="button";b.addEventListener("click",()=>PP.open(d.name));return b}
+// Opens the step that takes answers, scrolls to it and puts the cursor in the first empty answer.
+function goToQuestions(){
+  const d=pageData;if(!d||d.openStep==null)return;
+  if(viewN!==d.openStep){history.replaceState(null,"","#step-"+d.openStep);renderStep(d.openStep)}
+  const smooth=!matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const id=ids.find(i=>!blocks[i].ta.value.trim()&&!blocks[i].fromTa),target=id?blocks[id].ta.closest(".q"):$("qBox");
+  if(id){const box=target.closest("details");if(box)box.open=true}
+  target.scrollIntoView({behavior:smooth?"smooth":"auto",block:"start"});
+  if(id)setTimeout(()=>blocks[id].ta.focus({preventScroll:true}),smooth?450:0);
 }
 // The take-home report: everything open, info notes written out, and no buttons.
 function reportNodes(){
@@ -530,22 +571,26 @@ async function showPage(){
   $("cost").textContent="Research cost so far: "+money(d.costUsd);$("cost").hidden=false;
   const ri=$("rerouteInfo");ri.textContent=d.reroute?"New direction requested: "+d.reroute.message:d.rerouting?"A new direction is being researched.":"";ri.hidden=!ri.textContent;
   PP.profileHint=d.name;
+  await PP.ready;
   renderLock(d);
   renderTracker(d);
   renderStep(hashStep()??defaultView(d));
   let fresh=false;try{fresh=sessionStorage.getItem("pp-just-signed-in")==="1";sessionStorage.removeItem("pp-just-signed-in")}catch(e){}
-  if(fresh&&canEditNow(d))playUnlock();
+  // Signing in to answer lands on the questions, not at the top of a long research page.
+  if(fresh&&canEditNow(d)){playUnlock();if(d.openStep!=null&&!hashStep())setTimeout(goToQuestions,700)}
 }
+// While the save bar is stuck to the top, fill the strip above it.
+addEventListener("scroll",()=>{const b=document.querySelector(".bar");if(!b||$("qBox").hidden)return;b.classList.toggle("stuck",b.getBoundingClientRect().top<=parseFloat(getComputedStyle(b).top)+.5)},{passive:true});
 const LOCK_KEY="locked-"+seg.slice(1).join("-");
 const isLocked=()=>{try{return localStorage.getItem(LOCK_KEY)==="1"}catch(e){return false}};
 const finished=d=>d.status==="plan_ready"||d.status==="closed";
 const canEditNow=d=>d.editable&&!isLocked()&&!finished(d);
 function renderLock(d){
   const x=PP.extra;x.textContent="";if(!d.editable||finished(d))return;
-  const locked=isLocked(),b=el("button",null,"lockpill"+(locked?"":" open"));b.type="button";b.id="lockToggle";b.setAttribute("aria-pressed",String(locked));
+  const locked=isLocked(),b=el("button",null,"lockpill"+(locked?"":" open"));b.type="button";b.id="lockToggle";b.setAttribute("aria-label",locked?"Unlock answers":"Lock answers");
   b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="'+(locked?"M8 11V8a4 4 0 0 1 8 0v3":"M8 11V8a4 4 0 0 1 7.5-2")+'"/></svg>';
   b.appendChild(el("span",locked?"Unlock":"Lock"));
-  b.addEventListener("click",()=>{const was=isLocked();try{if(was)localStorage.removeItem(LOCK_KEY);else localStorage.setItem(LOCK_KEY,"1")}catch(e){}renderLock(d);renderStep(viewN);if(was)playUnlock()});
+  b.addEventListener("click",()=>{const was=isLocked();try{if(was)localStorage.removeItem(LOCK_KEY);else localStorage.setItem(LOCK_KEY,"1")}catch(e){}renderLock(d);renderTracker(d);renderStep(viewN);if(was)playUnlock()});
   x.appendChild(b);
 }
 function playUnlock(){const f=$("unlockfx");f.hidden=false;f.style.animation="none";void f.offsetWidth;f.style.animation="";setTimeout(()=>{f.hidden=true},1300)}

@@ -48,8 +48,15 @@
     const row = el("div", null, "acctrow"), no = el("button", "Cancel", "gh"), go = el("button", label); no.type = "button"; go.type = "submit"; go.id = "acctGo";
     no.addEventListener("click", () => dlg.close()); row.append(no, go); form.append(err, row); return { err, go };
   }
+  const APPLIED = "pp-applied";
+  const applied = () => { try { return JSON.parse(localStorage.getItem(APPLIED) || "null"); } catch (x) { return null; } };
+  const remember = (name, at) => { try { localStorage.setItem(APPLIED, JSON.stringify({ name, at: at || new Date().toISOString() })); } catch (x) {} };
+  const forget = () => { try { localStorage.removeItem(APPLIED); } catch (x) {} };
+  const day = (iso) => new Date(iso).toLocaleDateString([], { dateStyle: "medium" });
   function signIn(name) {
-    shell("Sign in", "Use your approved profile.");
+    const a = applied();
+    shell("Sign in", a ? "You requested the profile " + a.name + " on " + day(a.at) + ". Sign in to see if it's been approved." : "Use your approved profile.");
+    if (a && !name) name = a.name;
     const form = el("form"), n = field("Profile name", "acctName", "text", { autocomplete: "username", maxlength: "80" }), p = field("Password", "acctPass", "password", { autocomplete: "current-password" });
     n.i.value = name || ""; form.append(n.l, p.l); const { err, go } = actions(form, "Sign in"); dlg.appendChild(form);
     const sw = el("p", "No profile yet? ", "acctswitch"), b = el("button", "Request a profile"); b.type = "button"; b.id = "acctApply"; b.addEventListener("click", () => apply(n.i.value)); sw.appendChild(b); dlg.appendChild(sw); dlg.appendChild(el("p", "Forgotten your password? Ask the site owner.", "acctnote"));
@@ -57,9 +64,10 @@
       e.preventDefault(); err.textContent = ""; go.disabled = true;
       try {
         const r = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n.i.value, password: p.i.value }) });
-        if (r.ok) { try { sessionStorage.setItem("pp-just-signed-in", "1"); } catch (x) {} location.reload(); return; }
+        if (r.ok) { forget(); try { sessionStorage.setItem("pp-just-signed-in", "1"); } catch (x) {} location.reload(); return; }
         const d = r.status === 403 ? await r.json().catch(() => ({})) : {};
-        err.textContent = r.status !== 403 ? "That name or password isn't right." : d.status === "pending" ? "This profile is still waiting for approval." : "This profile wasn't approved.";
+        if (d.status === "pending" && !applied()) remember(n.i.value.trim());
+        err.textContent = r.status === 429 ? "Too many tries. Wait a few minutes and try again." : r.status !== 403 ? "That name or password isn't right." : d.status === "pending" ? "This profile is still waiting for approval. Try again later; there are no email alerts." : "This profile wasn't approved. Ask the site owner, or request a profile under another name.";
       } catch (x) { err.textContent = "Couldn't sign in. Check your connection and try again."; }
       go.disabled = false;
     });
@@ -83,7 +91,7 @@
       go.disabled = true;
       try {
         const res = await fetch("/api/profiles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n.i.value, password: p.i.value, reason: r.i.value, website: trap.i.value, t: Date.now() - opened }) });
-        if (res.ok) { shell("Request sent", "We'll review it. You can sign in once it's approved."); const row = el("div", null, "acctrow"), ok = el("button", "Done"); ok.addEventListener("click", () => dlg.close()); row.appendChild(ok); dlg.appendChild(row); return; }
+        if (res.ok) { remember(n.i.value.trim()); shell("Request sent", "We'll review it. There are no email alerts, so try signing in later: this device will remind you which name you asked for."); const row = el("div", null, "acctrow"), ok = el("button", "Done"); ok.addEventListener("click", () => dlg.close()); row.appendChild(ok); dlg.appendChild(row); return; }
         err.textContent = res.status === 409 ? "That name is taken. Please choose another." : res.status === 429 ? "Too many requests right now. Please try again later." : "Please check the form and try again.";
       } catch (x) { err.textContent = "That wasn't sent. Check your connection and try again."; }
       go.disabled = false;

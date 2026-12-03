@@ -24,6 +24,8 @@ const cleanup = [first.id, second.id, other.id];
 const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: "new" });
 try {
 const page = await browser.newPage();
+// Leaving with unsaved answers asks first. The test accepts it and checks the prompt was shown.
+let leavePrompts = 0; page.on("dialog", (d) => { if (d.type() === "beforeunload") leavePrompts++; d.accept(); });
 page.on("pageerror", (e) => console.log("pageerror: " + e.message)); page.on("response", (r) => { if (r.status() >= 400 && r.url().includes("/api/admin")) console.log("http " + r.status() + " " + r.url()); });
 const dis = (id) => page.$eval(id, (e) => e.disabled);
 const txt = (id) => page.$eval(id, (e) => e.textContent);
@@ -168,7 +170,7 @@ await page.type("#q-a1", "first answer");
 ok(!(await dis("#saveAll")), "save activates on change");
 ok(await dis("#submit"), "submit blocked while unsaved");
 await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("#q-a1");
-ok((await page.$eval("#q-a1", (e) => e.value)) === "first answer", "sign-in and draft survive a refresh");
+ok((await page.$eval("#q-a1", (e) => e.value)) === "first answer" && leavePrompts === 1, "leaving with unsaved answers asks first, and the draft survives a refresh");
 await page.click("#saveAll"); await saved(); await settle("#submit");
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("#q-a1");
@@ -456,7 +458,9 @@ ok((await renameApi(otherId, "other person")) === 200 && (await renameApi(otherI
 ok((await (await fetch(other.api)).json()).name === "other person" && (await fetch(other.link)).status === 200, "a rename keeps page links working");
 await renameApi(otherId, "Other Person"); // profiles outlive the test, so the next run finds the name it expects
 ok((await fetch(base + "/api/admin/profiles/" + otherId + "/name", { method: "POST", body: JSON.stringify({ name: "Hacked" }) })).status === 401, "renaming needs an admin login");
-await jp.goto(base + "/", { waitUntil: "networkidle0" }); await openSignIn(jp); await jp.type("#acctName", applicant); await jp.type("#acctPass", "applicant-pass-1"); await jp.click("#acctGo"); await jp.waitForSelector("#acctMe");
+await jp.goto(base + "/", { waitUntil: "networkidle0" }); await openSignIn(jp);
+ok((await jp.$eval("#acctName", (e) => e.value)) === applicant && (await jp.$eval("#acctDlg", (e) => e.textContent)).includes("You requested the profile " + applicant), "a later visit reminds the applicant which profile they asked for");
+await jp.type("#acctPass", "applicant-pass-1"); await jp.click("#acctGo"); await jp.waitForSelector("#acctMe");
 ok((await jp.$eval("#acctMe", (e) => e.textContent)).includes(applicant), "the home page signs in with name and password");
 const oldDevice = await signInCookie(applicant, "applicant-pass-1");
 const openChange = async () => { await jp.click("#acctMe"); await jp.click("#acctPw"); await jp.waitForSelector("#pwCurrent"); };
@@ -515,6 +519,8 @@ ok(await page.evaluate(async (api) => (await (await fetch(api)).json()).seeAnswe
 await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector("#accessRows tr");
 ok((await page.$eval("#accessRows", (e) => e.textContent)).includes(applicant) && (await page.$eval("#tiles", (e) => e.textContent)).includes("Public / private pages"), "Admin lists every grant and the privacy counts");
 ok((await fetch(base + "/api/account/privacy", accBody({ caseId: sec.id, private: false }))).status === 200 && (await (await fetch(base + "/api/probes")).text()).includes("Secret goal"), "the owner can make a private page public");
+const secPub = (await (await fetch(base + "/api/probes")).json()).profiles.flatMap((p) => p.pages).find((g) => g.title === "Secret goal"), oldSec = await fetch(sec.link, { redirect: "manual" });
+ok(!/-p[a-z0-9]{7}$/.test(secPub.slug) && oldSec.status === 301 && oldSec.headers.get("location").endsWith("/" + secPub.slug), "going public gives back the plain address, and the private-era link redirects to it");
 await oc.close();
 const privForm = new FormData(); for (const [k, v] of Object.entries({ contact: "s", title: "Private goal", body: "z".repeat(50), t: "5000", private: "1", teaser: "Something personal" })) privForm.append(k, v);
 const privReq = (await fetch(base + "/api/requests", { method: "POST", headers: { Cookie: viewerC }, body: privForm })).status; ok(privReq === 201, "a goal request can ask for privacy");
@@ -561,10 +567,13 @@ pp("approve", ref); const queuedW = JSON.parse(pp("pending")).find((w) => w.id =
 // Approval makes the page at once: a card at Stage 1b and a goal page, before any research.
 const queuedCard = (await (await fetch(base + "/api/probes")).json()).profiles.flatMap((p) => p.pages).find((g) => g.title === "Become a product manager");
 ok(queuedCard && queuedCard.status === "draft" && queuedW.path && queuedW.path.endsWith("/" + queuedCard.slug), "an approved request shows on Probes and links from pending work");
+ok(ppFails("approve", ref) && ppFails("reject", ref), "approving twice changes nothing, and a request whose page exists can't be rejected");
 const queuedApi = base + queuedW.path.replace("/probes/", "/api/pages/"), anonGoal = await (await fetch(queuedApi)).json();
 ok(anonGoal.goal && anonGoal.goal.setAt && anonGoal.goal.request && anonGoal.goal.request.body.includes("support into product") && anonGoal.goal.text === null, "a public probe's goal page shows the request text to everyone");
 const ownGoal = await (await fetch(queuedApi, { headers: { Cookie: sessionC } })).json();
 ok(ownGoal.goal.request && ownGoal.goal.request.body.includes("support into product"), "the sender sees their request on the goal page");
+const myReqs = (await (await fetch(base + "/api/account", { headers: { Cookie: sessionC } })).json()).requests;
+ok(myReqs.some((r) => r.id === ref && r.status === "approved" && r.path === queuedW.path), "the sender's account page lists the request, its outcome and its page");
 const qp = await browser.newPage(); await qp.goto(base + queuedW.path, { waitUntil: "networkidle0" }); await qp.waitForSelector("#goalBox:not([hidden])");
 ok((await qp.$eval("#goalBody", (e) => e.textContent)).includes("Become a product manager") && (await qp.$$eval(".steptab", (b) => b.length)) === 1 && (await qp.$eval("#trackNow", (e) => e.textContent)).includes("1b"), "a page waiting for research opens on its Stage 1a goal");
 await qp.close();
